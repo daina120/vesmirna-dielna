@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#1b1446" />
+  <title>Vesmírna dielňa</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="stars-bg"></div>
+
+  <!-- DOMOV -->
+  <section id="screen-home" class="screen active">
+    <h1 class="logo">🚀 Vesmírna dielňa</h1>
+    <p class="subtitle">Nakresli si mimozemšťana a uvidíš, čo sa stane!</p>
+    <div class="home-buttons">
+      <button class="big-btn pink" data-go="draw">🎨 Kresliť</button>
+      <button class="big-btn blue" data-go="galaxy">🪐 Moja galaxia</button>
+    </div>
+    <div class="fact-card">
+      <div class="fact-title">🛰️ Vesmírna správa dňa</div>
+      <div id="fact-text"></div>
+    </div>
+    <div class="star-counter">⭐ <span id="total-stars">0</span> hviezd spolu</div>
+  </section>
+
+  <!-- KRESLENIE -->
+  <section id="screen-draw" class="screen">
+    <header class="topbar">
+      <button class="icon-btn" data-go="home" title="Domov">🏠</button>
+      <h2>Nakresli mimozemšťana</h2>
+      <button class="big-btn green small" id="btn-bring-alive">✨ Oživ ho!</button>
+    </header>
+    <div class="draw-layout">
+      <div class="tools">
+        <div class="tool-group" id="brushes">
+          <button class="tool active" data-brush="normal" title="Štetec">🖌️</button>
+          <button class="tool" data-brush="rainbow" title="Dúha">🌈</button>
+          <button class="tool" data-brush="sparkle" title="Trblietky">✨</button>
+          <button class="tool" data-brush="eraser" title="Guma">🧽</button>
+        </div>
+        <div class="tool-group" id="sizes">
+          <button class="tool size" data-size="8"><span style="width:8px;height:8px"></span></button>
+          <button class="tool size active" data-size="18"><span style="width:16px;height:16px"></span></button>
+          <button class="tool size" data-size="36"><span style="width:26px;height:26px"></span></button>
+        </div>
+        <div class="tool-group">
+          <button class="tool" id="btn-undo" title="Späť">↩️</button>
+          <button class="tool" id="btn-clear" title="Zmazať všetko">🗑️</button>
+        </div>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="draw-canvas" width="800" height="600"></canvas>
+      </div>
+      <div class="palette" id="palette"></div>
+    </div>
+  </section>
+
+  <!-- OŽIVENÝ MIMOZEMŠŤAN -->
+  <section id="screen-alive" class="screen">
+    <header class="topbar">
+      <button class="icon-btn" data-go="draw" title="Späť ku kresleniu">🎨</button>
+      <input id="creature-name" maxlength="20" placeholder="Ako sa volá?" />
+      <button class="icon-btn" id="btn-save" title="Uložiť do galaxie">💾</button>
+    </header>
+    <div class="alive-wrap">
+      <canvas id="alive-canvas"></canvas>
+      <div class="hint" id="alive-hint">👆 Ťukni naňho!</div>
+    </div>
+    <div class="alive-actions">
+      <button class="big-btn purple small" id="btn-voice">🎤 Drž a hovor</button>
+      <button class="big-btn orange small" id="btn-play">🚀 Poďme lietať!</button>
+    </div>
+  </section>
+
+  <!-- HRA -->
+  <section id="screen-game" class="screen">
+    <header class="topbar game-bar">
+      <button class="icon-btn" data-go="alive" title="Späť">⬅️</button>
+      <div class="hud">⭐ <span id="score">0</span></div>
+      <div class="hud" id="hearts">❤️❤️❤️</div>
+    </header>
+    <canvas id="game-canvas"></canvas>
+    <div class="overlay" id="game-over">
+      <div class="overlay-card">
+        <h2 id="go-title">Bum! 💥</h2>
+        <p>Nazbierala si <b id="go-score">0</b> ⭐</p>
+        <button class="big-btn green" id="btn-again">🔁 Ešte raz</button>
+        <button class="big-btn blue" data-go="alive">👽 Späť k mimozemšťanovi</button>
+      </div>
+    </div>
+    <div class="overlay" id="game-start">
+      <div class="overlay-card">
+        <h2>Pripravená? 🚀</h2>
+        <p>Ťahaj prstom (alebo šípkami) hore a dole.<br>Zbieraj ⭐, vyhýbaj sa 🪨, a keď uvidíš kravu, chyť ju!</p>
+        <button class="big-btn green" id="btn-start">Štart!</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- GALAXIA -->
+  <section id="screen-galaxy" class="screen">
+    <header class="topbar">
+      <button class="icon-btn" data-go="home" title="Domov">🏠</button>
+      <h2>🪐 Moja galaxia</h2>
+      <span></span>
+    </header>
+    <div id="galaxy-grid"></div>
+    <p class="empty" id="galaxy-empty">Zatiaľ tu nikto nebýva. Nakresli prvého mimozemšťana! 👽</p>
+  </section>
+
+  <div id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

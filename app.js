@@ -1,0 +1,1021 @@
+/* =========================================================
+   Vesmírna dielňa — prototyp
+   Kresli → oživ → hraj sa. Všetko beží lokálne, bez servera.
+   ========================================================= */
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ---------------- Úložisko (localStorage) ---------------- */
+const store = {
+  get(key, fallback) {
+    try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
+    catch { return fallback; }
+  },
+  set(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+    catch { return false; }
+  },
+};
+
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove("show"), 2000);
+}
+
+/* ---------------- Zvuky (Web Audio, nič sa nesťahuje) ---------------- */
+const sfx = (() => {
+  let ctx = null;
+  const ac = () => {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === "suspended") ctx.resume();
+    return ctx;
+  };
+
+  function tone({ type = "sine", from = 440, to = from, dur = 0.2, vol = 0.25, delay = 0 }) {
+    const c = ac();
+    const t0 = c.currentTime + delay;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(from, t0);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t0 + dur);
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    o.connect(g).connect(c.destination);
+    o.start(t0);
+    o.stop(t0 + dur + 0.05);
+  }
+
+  function noise({ dur = 0.3, vol = 0.3, freq = 2000, delay = 0 }) {
+    const c = ac();
+    const t0 = c.currentTime + delay;
+    const buf = c.createBuffer(1, c.sampleRate * dur, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const f = c.createBiquadFilter();
+    f.type = "bandpass";
+    f.frequency.value = freq;
+    const g = c.createGain();
+    g.gain.value = vol;
+    src.connect(f).connect(g).connect(c.destination);
+    src.start(t0);
+  }
+
+  return {
+    unlock: ac,
+    pop: () => tone({ from: 600, to: 1200, dur: 0.08, vol: 0.2 }),
+    sneeze() {
+      tone({ type: "triangle", from: 300, to: 700, dur: 0.35, vol: 0.15 });
+      noise({ dur: 0.35, vol: 0.6, freq: 3000, delay: 0.38 });
+    },
+    burp() {
+      const c = ac();
+      const t0 = c.currentTime;
+      const o = c.createOscillator();
+      const lfo = c.createOscillator();
+      const lg = c.createGain();
+      const g = c.createGain();
+      o.type = "sawtooth";
+      o.frequency.setValueAtTime(110, t0);
+      o.frequency.linearRampToValueAtTime(70, t0 + 0.6);
+      lfo.frequency.value = 28;
+      lg.gain.value = 25;
+      lfo.connect(lg).connect(o.frequency);
+      g.gain.setValueAtTime(0.25, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.65);
+      o.connect(g).connect(c.destination);
+      o.start(t0); lfo.start(t0);
+      o.stop(t0 + 0.7); lfo.stop(t0 + 0.7);
+    },
+    inflate: () => tone({ from: 200, to: 900, dur: 0.8, vol: 0.18 }),
+    deflate: () => noise({ dur: 0.5, vol: 0.4, freq: 800 }),
+    giggle() {
+      [0, 0.12, 0.24, 0.36, 0.48].forEach((d, i) =>
+        tone({ type: "square", from: 900 + i * 60, to: 700 + i * 60, dur: 0.09, vol: 0.08, delay: d }));
+    },
+    spin() {
+      tone({ type: "triangle", from: 300, to: 1500, dur: 0.5, vol: 0.15 });
+      tone({ type: "triangle", from: 1500, to: 600, dur: 0.4, vol: 0.12, delay: 0.5 });
+    },
+    boing: () => tone({ from: 150, to: 600, dur: 0.35, vol: 0.3 }),
+    star() {
+      tone({ from: 880, dur: 0.08, vol: 0.15 });
+      tone({ from: 1320, dur: 0.12, vol: 0.15, delay: 0.07 });
+    },
+    moo() {
+      tone({ type: "sawtooth", from: 180, to: 140, dur: 0.9, vol: 0.12 });
+      tone({ type: "sine", from: 360, to: 280, dur: 0.9, vol: 0.06 });
+    },
+    gameOver() {
+      [523, 440, 349, 262].forEach((f, i) => tone({ type: "triangle", from: f, dur: 0.2, vol: 0.2, delay: i * 0.18 }));
+    },
+  };
+})();
+
+/* ---------------- Vesmírne správy ---------------- */
+const FACTS = [
+  "Na Venuši trvá jeden deň dlhšie ako celý jej rok!",
+  "Saturn je taký ľahký, že keby existovala obrovská vaňa, plával by na vode.",
+  "Na Mesiaci zostanú stopy astronautov milióny rokov, lebo tam nefúka vietor.",
+  "Slnko je také veľké, že by sa doň zmestilo asi milión Zemí.",
+  "Na Marse sú západy slnka modré!",
+  "Vo vesmíre astronauti nemôžu plakať slzy, ktoré tečú dole – slzy sa im zlepia do guľôčky.",
+  "Jupiter má obrovskú búrku, ktorá je väčšia ako celá Zem a trvá už stovky rokov.",
+  "Neutrónová hviezda je taká hustá, že lyžička z nej by vážila ako hora.",
+  "Medzinárodná vesmírna stanica obletí Zem za 90 minút. Astronauti vidia 16 východov slnka za deň!",
+  "Na Uráne prší diamantmi (asi!).",
+  "Vo vesmíre je úplné ticho, lebo tam nie je vzduch, ktorý by niesol zvuk.",
+  "Mesiac sa od Zeme každý rok vzďaľuje asi o 4 centimetre.",
+  "Na Merkúre je cez deň horúcejšie ako v rúre a v noci mrznúcejšie ako v mrazničke.",
+  "Prvé zviera, ktoré obletelo Zem, bol pes Lajka.",
+  "Hviezdy, ktoré vidíš v noci, sú v skutočnosti obrovské slnká veľmi, veľmi ďaleko.",
+  "Astronauti vo vesmíre narastú o pár centimetrov, lebo ich chrbát netlačí gravitácia.",
+];
+
+function showFact() {
+  const now = new Date();
+  const day = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
+  $("#fact-text").textContent = FACTS[day % FACTS.length];
+  $("#total-stars").textContent = store.get("totalStars", 0);
+}
+
+/* ---------------- Navigácia medzi obrazovkami ---------------- */
+let currentScreen = "home";
+function go(name) {
+  if (name === "alive" && !creature.img) name = "draw";
+  $$(".screen").forEach((s) => s.classList.remove("active"));
+  $("#screen-" + name).classList.add("active");
+  currentScreen = name;
+  if (name === "home") showFact();
+  if (name === "galaxy") renderGalaxy();
+  if (name === "alive") alive.start(); else alive.stop();
+  if (name === "game") game.enter(); else game.stop();
+}
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-go]");
+  if (btn) { sfx.pop(); go(btn.dataset.go); }
+});
+
+/* =========================================================
+   1) KRESLENIE
+   ========================================================= */
+const draw = (() => {
+  const canvas = $("#draw-canvas");
+  const ctx = canvas.getContext("2d");
+  const COLORS = ["#222222", "#ff4d6d", "#ff9f1c", "#ffd60a", "#4ee08a", "#2ec4b6",
+                  "#4fc3ff", "#3a5bff", "#a77bff", "#ff6fb5", "#8d5524", "#ffffff"];
+  let color = "#4ee08a";
+  let brush = "normal";
+  let size = 18;
+  let hue = 0;
+  let drawing = false;
+  let last = null;
+  const undoStack = [];
+
+  // paleta
+  const pal = $("#palette");
+  COLORS.forEach((c) => {
+    const b = document.createElement("button");
+    b.className = "swatch" + (c === color ? " active" : "");
+    b.style.background = c;
+    b.onclick = () => {
+      color = c;
+      $$(".swatch").forEach((s) => s.classList.remove("active"));
+      b.classList.add("active");
+      if (brush === "eraser" || brush === "rainbow") setBrush("normal");
+      sfx.pop();
+    };
+    pal.appendChild(b);
+  });
+
+  function setBrush(name) {
+    brush = name;
+    $$("#brushes .tool").forEach((t) => t.classList.toggle("active", t.dataset.brush === name));
+  }
+  $$("#brushes .tool").forEach((t) => (t.onclick = () => { setBrush(t.dataset.brush); sfx.pop(); }));
+  $$("#sizes .tool").forEach((t) => (t.onclick = () => {
+    size = +t.dataset.size;
+    $$("#sizes .tool").forEach((s) => s.classList.toggle("active", s === t));
+    sfx.pop();
+  }));
+
+  function saveUndo() {
+    undoStack.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+    if (undoStack.length > 25) undoStack.shift();
+  }
+  $("#btn-undo").onclick = () => {
+    const img = undoStack.pop();
+    if (img) ctx.putImageData(img, 0, 0);
+    sfx.pop();
+  };
+  $("#btn-clear").onclick = () => {
+    saveUndo();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    sfx.deflate();
+  };
+
+  function pos(e) {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - r.left) / r.width) * canvas.width,
+      y: ((e.clientY - r.top) / r.height) * canvas.height,
+    };
+  }
+
+  function drawStar(x, y, r, fill) {
+    ctx.save();
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (Math.PI / 5) * i - Math.PI / 2;
+      const rr = i % 2 ? r * 0.45 : r;
+      ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function stroke(a, b) {
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = size;
+    ctx.globalCompositeOperation = brush === "eraser" ? "destination-out" : "source-over";
+
+    if (brush === "sparkle") {
+      const dist = Math.hypot(b.x - a.x, b.y - a.y);
+      const steps = Math.max(1, dist / 6);
+      for (let i = 0; i < steps; i++) {
+        const t = i / steps;
+        const x = a.x + (b.x - a.x) * t + rand(-size, size);
+        const y = a.y + (b.y - a.y) * t + rand(-size, size);
+        if (Math.random() < 0.35) drawStar(x, y, rand(size * 0.3, size * 0.7), pick([color, "#ffe27a", "#ffffff", "#ff9ee0"]));
+        else { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, rand(1, size / 5), 0, 7); ctx.fill(); }
+      }
+    } else {
+      if (brush === "rainbow") { hue = (hue + 4) % 360; ctx.strokeStyle = `hsl(${hue},95%,60%)`; }
+      else ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    sfx.unlock();
+    canvas.setPointerCapture(e.pointerId);
+    saveUndo();
+    drawing = true;
+    last = pos(e);
+    stroke(last, { x: last.x + 0.1, y: last.y + 0.1 });
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!drawing) return;
+    const p = pos(e);
+    stroke(last, p);
+    last = p;
+  });
+  const end = () => { drawing = false; last = null; };
+  canvas.addEventListener("pointerup", end);
+  canvas.addEventListener("pointercancel", end);
+
+  /** Vystrihne nakreslenú časť (bez prázdneho okraja). Vráti canvas alebo null. */
+  function cropDrawing() {
+    const { width: w, height: h } = canvas;
+    const data = ctx.getImageData(0, 0, w, h).data;
+    let minX = w, minY = h, maxX = -1, maxY = -1;
+    for (let y = 0; y < h; y += 2) {
+      for (let x = 0; x < w; x += 2) {
+        if (data[(y * w + x) * 4 + 3] > 20) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < 0 || (maxX - minX < 20 && maxY - minY < 20)) return null;
+    const pad = 12;
+    minX = Math.max(0, minX - pad); minY = Math.max(0, minY - pad);
+    maxX = Math.min(w, maxX + pad); maxY = Math.min(h, maxY + pad);
+    const out = document.createElement("canvas");
+    out.width = maxX - minX;
+    out.height = maxY - minY;
+    out.getContext("2d").drawImage(canvas, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
+    return out;
+  }
+
+  return { cropDrawing };
+})();
+
+/* ---------------- Aktuálny mimozemšťan ---------------- */
+const creature = { img: null, dataUrl: null, name: "", id: null };
+
+function setCreature(dataUrl, name = "", id = null) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      creature.img = img;
+      creature.dataUrl = dataUrl;
+      creature.name = name;
+      creature.id = id;
+      $("#creature-name").value = name;
+      resolve();
+    };
+    img.src = dataUrl;
+  });
+}
+
+$("#btn-bring-alive").onclick = async () => {
+  sfx.unlock();
+  const cropped = draw.cropDrawing();
+  if (!cropped) { toast("Najprv niečo nakresli! 🖍️"); sfx.boing(); return; }
+  await setCreature(cropped.toDataURL("image/png"));
+  sfx.spin();
+  go("alive");
+  alive.react("appear");
+};
+
+$("#creature-name").addEventListener("input", (e) => { creature.name = e.target.value; });
+
+/* =========================================================
+   2) OŽIVENIE — mimozemšťan sa hýbe, žmurká a robí hlúposti
+   ========================================================= */
+const alive = (() => {
+  const canvas = $("#alive-canvas");
+  const ctx = canvas.getContext("2d");
+  let raf = null;
+  let t = 0;
+  let pointer = { x: 0, y: 0 };
+  let eyes = [];          // pozícia zreníc (s oneskorením)
+  let blink = 0;
+  let nextBlink = 2;
+  let action = null;      // aktuálna reakcia
+  let particles = [];
+  let bubbles = [];
+  let lastTap = 0;
+  let hintHidden = false;
+
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = r.width * dpr;
+    canvas.height = r.height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function layout() {
+    const r = canvas.getBoundingClientRect();
+    const img = creature.img;
+    const scale = Math.min((r.width * 0.7) / img.width, (r.height * 0.75) / img.height, 2.5);
+    const w = img.width * scale, h = img.height * scale;
+    return { cx: r.width / 2, cy: r.height / 2 + 10, w, h };
+  }
+
+  function eyeSpots(L) {
+    const er = clamp(Math.min(L.w, L.h) * 0.13, 14, 48);
+    return [
+      { x: -L.w * 0.17, y: -L.h * 0.22, r: er },
+      { x: L.w * 0.17, y: -L.h * 0.22, r: er },
+    ];
+  }
+
+  const REACTIONS = ["sneeze", "burp", "inflate", "giggle", "spin"];
+  let lastReaction = null;
+
+  function react(kind) {
+    if (!kind) {
+      do { kind = pick(REACTIONS); } while (kind === lastReaction);
+    }
+    lastReaction = kind;
+    action = { kind, t: 0 };
+    const L = layout();
+    const mouth = { x: L.cx, y: L.cy + L.h * 0.1 };
+    switch (kind) {
+      case "appear":
+        say(pick(["Ahoj!", "Kde to som?", "Bľabľa!", "Ja žijem!"]));
+        sfx.giggle();
+        break;
+      case "sneeze":
+        say("Hap... hap...", 0);
+        setTimeout(() => {
+          say("HAPČÍ!");
+          for (let i = 0; i < 40; i++) particles.push({
+            x: mouth.x, y: mouth.y, vx: rand(-6, 6), vy: rand(-3, 4),
+            r: rand(3, 9), c: pick(["#b6ff6b", "#8cf5a8", "#e8ffd0"]), life: 1, g: 0.15,
+          });
+        }, 380);
+        sfx.sneeze();
+        break;
+      case "burp":
+        say("GRRG! 🌈");
+        for (let i = 0; i < 70; i++) {
+          const a = rand(-Math.PI * 0.85, -Math.PI * 0.15);
+          const s = rand(3, 9);
+          particles.push({
+            x: mouth.x, y: mouth.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+            r: rand(4, 10), c: `hsl(${(i * 12) % 360},95%,60%)`, life: 1, g: 0.08,
+          });
+        }
+        sfx.burp();
+        break;
+      case "inflate":
+        say("Fffffff...");
+        sfx.inflate();
+        setTimeout(() => { if (action && action.kind === "inflate") { say("PFFFRRT!"); sfx.deflate(); } }, 900);
+        break;
+      case "giggle":
+        say(pick(["Hihihi!", "To štekliiií!", "Chichichi!"]));
+        sfx.giggle();
+        break;
+      case "spin":
+        say("Juchúúú!");
+        sfx.spin();
+        break;
+    }
+  }
+
+  function say(text, delay = 0) {
+    const L = layout();
+    const eyeTop = L.cy - L.h * 0.22 - eyeSpots(L)[0].r;
+    const y = Math.max(40, Math.min(L.cy - L.h / 2, eyeTop) - 40);
+    const x = clamp(L.cx + L.w * 0.25, 120, canvas.getBoundingClientRect().width - 120);
+    setTimeout(() => bubbles.push({ text, x, y, life: 1 }), delay);
+  }
+
+  function drawEye(x, y, r, look) {
+    // biela časť
+    ctx.fillStyle = "#fff";
+    ctx.strokeStyle = "#222";
+    ctx.lineWidth = Math.max(2, r * 0.12);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // zrenica (googly)
+    const pr = r * 0.5;
+    const max = r - pr - 2;
+    const px = x + clamp(look.x, -1, 1) * max;
+    const py = y + clamp(look.y, -1, 1) * max;
+    ctx.fillStyle = "#111";
+    ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(px - pr * 0.35, py - pr * 0.35, pr * 0.3, 0, Math.PI * 2); ctx.fill();
+    // žmurknutie
+    if (blink > 0) {
+      const lid = Math.sin(blink * Math.PI) * r * 2;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(x, y, r + 1, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = "#c9a0ff";
+      ctx.fillRect(x - r - 2, y - r - 2, r * 2 + 4, lid);
+      ctx.restore();
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+
+  function frame() {
+    const dt = 1 / 60;
+    t += dt;
+    const r = canvas.getBoundingClientRect();
+    ctx.clearRect(0, 0, r.width, r.height);
+    const L = layout();
+
+    // základné "dýchanie"
+    let sx = 1 + Math.sin(t * 3) * 0.04;
+    let sy = 1 - Math.sin(t * 3) * 0.04;
+    let rot = Math.sin(t * 1.7) * 0.05;
+    let ox = 0, oy = Math.sin(t * 2) * 6;
+
+    if (action) {
+      action.t += dt;
+      const a = action.t;
+      switch (action.kind) {
+        case "appear": {
+          const k = Math.min(1, a / 0.6);
+          const s = k < 1 ? 1 - Math.cos(k * Math.PI * 3) * (1 - k) * 0.5 : 1;
+          sx *= s * k; sy *= s * k;
+          if (a > 0.8) action = null;
+          break;
+        }
+        case "sneeze":
+          if (a < 0.38) { sy *= 1 + a * 0.4; sx *= 1 - a * 0.2; rot -= a * 0.3; }
+          else if (a < 0.7) { const k = (a - 0.38) / 0.32; ox = rand(-8, 8) * (1 - k); sy *= 0.85 + k * 0.15; sx *= 1.15 - k * 0.15; rot += 0.15 * (1 - k); }
+          else action = null;
+          break;
+        case "burp":
+          if (a < 0.6) { sx *= 1 + Math.sin(a * 30) * 0.06; sy *= 1 - Math.sin(a * 30) * 0.06; }
+          else action = null;
+          break;
+        case "inflate":
+          if (a < 0.9) { const k = a / 0.9; sx *= 1 + k * 0.6; sy *= 1 + k * 0.6; ox = Math.sin(a * 40) * k * 3; }
+          else if (a < 1.5) { const k = (a - 0.9) / 0.6; const s = 1.6 - k * 0.6; sx *= s; sy *= s; ox = rand(-15, 15) * (1 - k); oy -= Math.sin(k * Math.PI) * 60; rot += Math.sin(a * 50) * 0.3 * (1 - k); }
+          else action = null;
+          break;
+        case "giggle":
+          if (a < 0.8) { rot += Math.sin(a * 45) * 0.12; oy -= Math.abs(Math.sin(a * 20)) * 12; }
+          else action = null;
+          break;
+        case "spin":
+          if (a < 0.9) { rot += (a / 0.9) * Math.PI * 2; oy -= Math.sin((a / 0.9) * Math.PI) * 80; }
+          else action = null;
+          break;
+      }
+    }
+
+    // žmurkanie
+    nextBlink -= dt;
+    if (nextBlink <= 0 && blink <= 0) { blink = 0.001; nextBlink = rand(2, 5); }
+    if (blink > 0) { blink += dt * 6; if (blink >= 1) blink = 0; }
+
+    // tieň
+    ctx.fillStyle = "rgba(0,0,0,.25)";
+    ctx.beginPath();
+    ctx.ellipse(L.cx, L.cy + L.h / 2 + 18, L.w * 0.35 * (1 - oy / -200), 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(L.cx + ox, L.cy + oy + L.h / 2);   // kotva dole -> "squash" vyzerá prirodzene
+    ctx.rotate(rot);
+    ctx.scale(sx, sy);
+    ctx.translate(0, -L.h / 2);
+    ctx.drawImage(creature.img, -L.w / 2, -L.h / 2, L.w, L.h);
+
+    // oči sledujú prst / myš
+    const spots = eyeSpots(L);
+    spots.forEach((s, i) => {
+      const worldX = L.cx + s.x, worldY = L.cy + s.y;
+      const target = { x: (pointer.x - worldX) / 150, y: (pointer.y - worldY) / 150 };
+      if (!eyes[i]) eyes[i] = { x: 0, y: 0, vx: 0, vy: 0 };
+      const e = eyes[i];
+      // pružinka -> zrenice sa trochu "hompáľajú"
+      e.vx += (target.x - e.x) * 0.15; e.vy += (target.y - e.y) * 0.15;
+      e.vx *= 0.75; e.vy *= 0.75;
+      e.x += e.vx; e.y += e.vy;
+      drawEye(s.x, s.y, s.r, e);
+    });
+    ctx.restore();
+
+    // čiastočky
+    particles = particles.filter((p) => p.life > 0);
+    particles.forEach((p) => {
+      p.x += p.vx; p.y += p.vy; p.vy += p.g; p.life -= 0.015;
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.c;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    // bubliny s textom
+    bubbles = bubbles.filter((b) => b.life > 0);
+    bubbles.forEach((b) => {
+      b.life -= 0.012; b.y -= 0.6;
+      ctx.globalAlpha = Math.min(1, b.life * 2);
+      ctx.font = "bold 30px 'Comic Sans MS', 'Comic Neue', system-ui";
+      ctx.textAlign = "center";
+      const w = ctx.measureText(b.text).width + 30;
+      ctx.fillStyle = "#fff";
+      roundRect(ctx, b.x - w / 2, b.y - 26, w, 46, 23);
+      ctx.fill();
+      ctx.fillStyle = "#3a1d6e";
+      ctx.fillText(b.text, b.x, b.y + 8);
+    });
+    ctx.globalAlpha = 1;
+
+    raf = requestAnimationFrame(frame);
+  }
+
+  canvas.addEventListener("pointermove", (e) => {
+    const r = canvas.getBoundingClientRect();
+    pointer = { x: e.clientX - r.left, y: e.clientY - r.top };
+  });
+  canvas.addEventListener("pointerdown", (e) => {
+    sfx.unlock();
+    const r = canvas.getBoundingClientRect();
+    pointer = { x: e.clientX - r.left, y: e.clientY - r.top };
+    const now = performance.now();
+    if (now - lastTap < 300) return;
+    lastTap = now;
+    if (!hintHidden) { hintHidden = true; $("#alive-hint").style.display = "none"; }
+    react();
+  });
+
+  window.addEventListener("resize", () => { if (raf) resize(); });
+
+  return {
+    start() {
+      if (raf || !creature.img) return;
+      resize();
+      const r = canvas.getBoundingClientRect();
+      pointer = { x: r.width / 2, y: r.height / 2 };
+      raf = requestAnimationFrame(frame);
+    },
+    stop() { if (raf) cancelAnimationFrame(raf); raf = null; },
+    react,
+    say,
+  };
+})();
+
+function roundRect(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+/* ---------------- Mimozemský hlas (drž tlačidlo a hovor) ---------------- */
+(() => {
+  const btn = $("#btn-voice");
+  let rec = null, chunks = [], stream = null, starting = false;
+
+  async function startRec() {
+    if (rec || starting) return;
+    if (!navigator.mediaDevices || !window.MediaRecorder) {
+      toast("Tento prehliadač nevie nahrávať 😢");
+      return;
+    }
+    starting = true;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      starting = false;
+      toast("Potrebujem povolenie na mikrofón 🎤");
+      return;
+    }
+    starting = false;
+    chunks = [];
+    rec = new MediaRecorder(stream);
+    rec.ondataavailable = (e) => chunks.push(e.data);
+    rec.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+      rec = null;
+      if (blob.size < 1500) return;
+      const audio = new Audio(URL.createObjectURL(blob));
+      audio.preservesPitch = false;
+      audio.mozPreservesPitch = false;
+      audio.webkitPreservesPitch = false;
+      audio.playbackRate = pick([1.7, 1.9, 0.65]);   // vysoký mimozemšťan alebo hlboký obor
+      audio.play();
+      alive.react("giggle");
+    };
+    rec.start();
+    btn.classList.add("recording");
+    btn.textContent = "🔴 Nahrávam...";
+  }
+
+  function stopRec() {
+    btn.classList.remove("recording");
+    btn.textContent = "🎤 Drž a hovor";
+    if (rec && rec.state === "recording") rec.stop();
+  }
+
+  btn.addEventListener("pointerdown", (e) => { e.preventDefault(); sfx.unlock(); startRec(); });
+  btn.addEventListener("pointerup", stopRec);
+  btn.addEventListener("pointerleave", stopRec);
+  btn.addEventListener("pointercancel", stopRec);
+})();
+
+/* =========================================================
+   3) GALAXIA — uložené výtvory
+   ========================================================= */
+function getGalaxy() { return store.get("galaxy", []); }
+
+$("#btn-save").onclick = () => {
+  if (!creature.dataUrl) return;
+  const list = getGalaxy();
+  const name = creature.name.trim() || pick(["Bubu", "Zlatko", "Fifík", "Kozmík", "Pipi", "Glob"]);
+  creature.name = name;
+  $("#creature-name").value = name;
+  if (creature.id) {
+    const item = list.find((x) => x.id === creature.id);
+    if (item) { item.name = name; item.img = creature.dataUrl; }
+  } else {
+    creature.id = Date.now().toString(36);
+    list.push({ id: creature.id, name, img: creature.dataUrl });
+  }
+  if (store.set("galaxy", list)) {
+    toast(`${name} sa nasťahoval do galaxie! 🪐`);
+    sfx.star();
+    alive.say("Hurá, mám domov!");
+  } else {
+    toast("Galaxia je plná 😮 Vymaž niekoho starého.");
+  }
+};
+
+function renderGalaxy() {
+  const grid = $("#galaxy-grid");
+  const list = getGalaxy();
+  grid.innerHTML = "";
+  $("#galaxy-empty").style.display = list.length ? "none" : "block";
+  list.slice().reverse().forEach((item) => {
+    const card = document.createElement("div");
+    card.className = "planet-card";
+    const img = document.createElement("img");
+    img.src = item.img;
+    img.alt = item.name;
+    const name = document.createElement("div");
+    name.className = "name";
+    name.textContent = item.name;
+    const del = document.createElement("button");
+    del.className = "del";
+    del.textContent = "✖";
+    del.title = "Vymazať";
+    del.onclick = (e) => {
+      e.stopPropagation();
+      if (!confirm(`Naozaj poslať ${item.name} preč z galaxie?`)) return;
+      store.set("galaxy", getGalaxy().filter((x) => x.id !== item.id));
+      renderGalaxy();
+    };
+    card.append(img, name, del);
+    card.onclick = async () => {
+      await setCreature(item.img, item.name, item.id);
+      sfx.spin();
+      go("alive");
+      alive.react("appear");
+    };
+    grid.appendChild(card);
+  });
+}
+
+/* =========================================================
+   4) HRA — let vesmírom s vlastným mimozemšťanom
+   ========================================================= */
+const game = (() => {
+  const canvas = $("#game-canvas");
+  const ctx = canvas.getContext("2d");
+  let W = 0, H = 0;
+  let raf = null;
+  let running = false;
+  let player, items, bgStars, planets, popups, score, lives, speed, spawnT, cowT, inv, targetY, keys;
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function reset() {
+    resize();
+    const size = clamp(Math.min(W, H) * 0.16, 60, 120);
+    const img = creature.img;
+    const s = size / Math.max(img.width, img.height);
+    player = { x: W * 0.18, y: H / 2, w: img.width * s, h: img.height * s, vy: 0, wob: 0 };
+    targetY = H / 2;
+    items = []; popups = [];
+    score = 0; lives = 3; speed = 4; spawnT = 0; cowT = rand(8, 14); inv = 0;
+    keys = {};
+    bgStars = Array.from({ length: 120 }, () => ({ x: rand(0, W), y: rand(0, H), z: rand(0.2, 1) }));
+    planets = Array.from({ length: 3 }, (_, i) => newPlanet(W * (0.3 + i * 0.4)));
+    updateHud();
+  }
+
+  function newPlanet(x = W + 200) {
+    return { x, y: rand(H * 0.1, H * 0.9), r: rand(30, 90), hue: rand(0, 360), ring: Math.random() < 0.4 };
+  }
+
+  function updateHud() {
+    $("#score").textContent = score;
+    $("#hearts").textContent = "❤️".repeat(lives) + "🖤".repeat(3 - lives);
+  }
+
+  function spawn() {
+    const r = Math.random();
+    if (r < 0.55) items.push({ type: "star", x: W + 40, y: rand(50, H - 40), r: 20, rot: 0 });
+    else items.push({ type: "rock", x: W + 60, y: rand(50, H - 40), r: rand(24, 44), rot: 0, vr: rand(-0.05, 0.05), vy: rand(-0.6, 0.6) });
+  }
+
+  function drawStarShape(x, y, r, rot, fill) {
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(rot);
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (Math.PI / 5) * i - Math.PI / 2;
+      const rr = i % 2 ? r * 0.45 : r;
+      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawRock(it) {
+    ctx.save();
+    ctx.translate(it.x, it.y); ctx.rotate(it.rot);
+    ctx.fillStyle = "#8a7f9e";
+    ctx.beginPath();
+    for (let i = 0; i < 9; i++) {
+      const a = (Math.PI * 2 * i) / 9;
+      const rr = it.r * (0.85 + ((i * 37) % 10) / 50);
+      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#6b6180";
+    ctx.beginPath(); ctx.arc(-it.r * 0.3, -it.r * 0.2, it.r * 0.22, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(it.r * 0.35, it.r * 0.25, it.r * 0.15, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+
+  function popup(text, x, y, color = "#ffe27a") { popups.push({ text, x, y, life: 1, color }); }
+
+  function loop() {
+    if (!running) return;
+    // --- ovládanie
+    if (keys.ArrowUp || keys.w) targetY -= 9;
+    if (keys.ArrowDown || keys.s) targetY += 9;
+    targetY = clamp(targetY, player.h / 2, H - player.h / 2);
+    player.vy += (targetY - player.y) * 0.08;
+    player.vy *= 0.78;
+    player.y += player.vy;
+    player.wob += 0.15;
+
+    speed += 0.0015;
+    spawnT -= 1 / 60;
+    if (spawnT <= 0) { spawn(); spawnT = rand(0.45, 0.9) * (4 / speed) * 1.4; }
+    cowT -= 1 / 60;
+    if (cowT <= 0) {
+      items.push({ type: "cow", x: W + 60, y: rand(80, H - 80), r: 34, rot: 0, t: 0 });
+      cowT = rand(12, 20);
+    }
+    if (inv > 0) inv -= 1 / 60;
+
+    // --- pozadie
+    ctx.clearRect(0, 0, W, H);
+    bgStars.forEach((s) => {
+      s.x -= speed * s.z * 0.4;
+      if (s.x < 0) { s.x = W; s.y = rand(0, H); }
+      ctx.fillStyle = `rgba(255,255,255,${s.z})`;
+      ctx.fillRect(s.x, s.y, s.z * 2.5, s.z * 2.5);
+    });
+    planets.forEach((p, i) => {
+      p.x -= speed * 0.15;
+      if (p.x < -p.r * 2) planets[i] = newPlanet();
+      const g = ctx.createRadialGradient(p.x - p.r * 0.4, p.y - p.r * 0.4, p.r * 0.1, p.x, p.y, p.r);
+      g.addColorStop(0, `hsl(${p.hue},80%,75%)`);
+      g.addColorStop(1, `hsl(${p.hue},60%,35%)`);
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
+      if (p.ring) {
+        ctx.strokeStyle = `hsla(${(p.hue + 60) % 360},80%,80%,.8)`;
+        ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * 1.6, p.r * 0.35, -0.3, 0, 7); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    });
+
+    // --- predmety
+    const px = player.x, py = player.y, pr = Math.min(player.w, player.h) * 0.4;
+    items = items.filter((it) => {
+      it.x -= speed * (it.type === "cow" ? 0.7 : 1);
+      if (it.vy) it.y += it.vy;
+      if (it.vr) it.rot += it.vr;
+      if (it.type === "star") it.rot += 0.05;
+      if (it.type === "cow") { it.t += 0.05; it.y += Math.sin(it.t) * 1.5; it.rot = Math.sin(it.t * 2) * 0.3; }
+
+      if (it.type === "star") drawStarShape(it.x, it.y, it.r, it.rot, "#ffe27a");
+      else if (it.type === "rock") drawRock(it);
+      else {
+        ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(it.rot);
+        ctx.font = "56px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("🐄", 0, 0);
+        ctx.restore();
+        if (Math.floor(it.t * 10) % 40 === 0) popup("Múúú!", it.x, it.y - 40, "#fff");
+      }
+
+      const hit = Math.hypot(it.x - px, it.y - py) < it.r + pr;
+      if (hit) {
+        if (it.type === "star") {
+          score++; sfx.star(); popup("+1", it.x, it.y);
+          updateHud(); return false;
+        }
+        if (it.type === "cow") {
+          score += 5; sfx.moo(); popup("+5 MÚÚÚ! 🐄", it.x, it.y, "#ff9ee0");
+          updateHud(); return false;
+        }
+        if (it.type === "rock" && inv <= 0) {
+          lives--; inv = 1.5; sfx.boing();
+          player.vy += (py < it.y ? -25 : 25);
+          popup(pick(["BOING!", "Au!", "Joj!", "Bonk!"]), px, py - 50, "#ff7b9c");
+          updateHud();
+          if (lives <= 0) { endGame(); }
+          return false;
+        }
+      }
+      return it.x > -100;
+    });
+
+    // --- hráč (vlastná kresba!)
+    const blinkOff = inv > 0 && Math.floor(inv * 10) % 2 === 0;
+    if (!blinkOff) {
+      // plamienok z rakety
+      ctx.fillStyle = `hsl(${30 + Math.sin(player.wob * 3) * 20},100%,60%)`;
+      ctx.beginPath();
+      ctx.moveTo(px - player.w / 2, py - 10);
+      ctx.lineTo(px - player.w / 2 - rand(20, 40), py);
+      ctx.lineTo(px - player.w / 2, py + 10);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(clamp(player.vy * 0.03, -0.5, 0.5));
+      const s = 1 + Math.sin(player.wob) * 0.05;
+      ctx.scale(s, 2 - s);
+      ctx.drawImage(creature.img, -player.w / 2, -player.h / 2, player.w, player.h);
+      // malé googly oči, ktoré sa pozerajú dopredu (pri náraze sa vyvalia)
+      const er = clamp(Math.min(player.w, player.h) * 0.13, 6, 16);
+      [-1, 1].forEach((side) => {
+        const ex = side * player.w * 0.17, ey = -player.h * 0.22;
+        ctx.fillStyle = "#fff"; ctx.strokeStyle = "#222"; ctx.lineWidth = 2;
+        const big = inv > 0 ? 1.4 : 1;
+        ctx.beginPath(); ctx.arc(ex, ey, er * big, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#111";
+        ctx.beginPath();
+        ctx.arc(ex + er * 0.4 + (inv > 0 ? rand(-2, 2) : 0), ey + clamp(player.vy * 0.2, -er * 0.4, er * 0.4), er * 0.5, 0, 7);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    // --- texty
+    popups = popups.filter((p) => p.life > 0);
+    popups.forEach((p) => {
+      p.life -= 0.02; p.y -= 1;
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.font = "bold 28px 'Comic Sans MS', 'Comic Neue', system-ui";
+      ctx.textAlign = "center";
+      ctx.lineWidth = 5; ctx.strokeStyle = "#251660";
+      ctx.strokeText(p.text, p.x, p.y);
+      ctx.fillStyle = p.color;
+      ctx.fillText(p.text, p.x, p.y);
+    });
+    ctx.globalAlpha = 1;
+
+    raf = requestAnimationFrame(loop);
+  }
+
+  function endGame() {
+    running = false;
+    sfx.gameOver();
+    const total = store.get("totalStars", 0) + score;
+    store.set("totalStars", total);
+    const best = store.get("best", 0);
+    if (score > best) store.set("best", score);
+    $("#go-title").textContent = score > best && score > 0 ? "Nový rekord! 🏆" : pick(["Bum! 💥", "Joj, asteroid! 🪨", "Skoro! 🚀"]);
+    $("#go-score").textContent = score;
+    $("#game-over").classList.add("show");
+  }
+
+  function start() {
+    $("#game-start").classList.remove("show");
+    $("#game-over").classList.remove("show");
+    reset();
+    running = true;
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(loop);
+  }
+
+  // ovládanie prstom / myšou
+  const setTarget = (e) => {
+    const r = canvas.getBoundingClientRect();
+    targetY = e.clientY - r.top;
+  };
+  canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); setTarget(e); });
+  canvas.addEventListener("pointermove", (e) => { if (e.buttons || e.pointerType === "mouse") setTarget(e); });
+  window.addEventListener("keydown", (e) => { if (keys) keys[e.key] = true; });
+  window.addEventListener("keyup", (e) => { if (keys) keys[e.key] = false; });
+  window.addEventListener("resize", () => { if (running) resize(); });
+
+  $("#btn-start").onclick = () => { sfx.unlock(); start(); };
+  $("#btn-again").onclick = () => { sfx.unlock(); start(); };
+
+  return {
+    enter() {
+      running = false;
+      $("#game-over").classList.remove("show");
+      $("#game-start").classList.add("show");
+      reset();
+      // nakresli statické pozadie, kým sa nezačne
+      ctx.clearRect(0, 0, W, H);
+    },
+    stop() { running = false; cancelAnimationFrame(raf); },
+  };
+})();
+
+$("#btn-play").onclick = () => { sfx.pop(); go("game"); };
+
+/* ---------------- Štart ---------------- */
+showFact();
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}

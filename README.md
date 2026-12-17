@@ -1,0 +1,60 @@
+# 🚀 Vesmírna dielňa (prototyp)
+
+Nakresli mimozemšťana → oživ ho → lietaj s ním vesmírom.
+
+Čisté HTML + CSS + JavaScript. Žiadne knižnice, build ani server, žiadne reklamy, účty ani sledovanie.
+Všetko sa ukladá iba v prehliadači (localStorage).
+
+## Spustenie vo VS Code
+
+**Najjednoduchšie:** nainštaluj rozšírenie **Live Server** (Ritwick Dey),
+otvor `index.html` a klikni dole na **Go Live**. Pri každom uložení súboru sa stránka sama obnoví.
+
+**Bez rozšírenia** (v termináli VS Code, `Ctrl+ö` / `Ctrl+``):
+
+```bash
+python3 -m http.server 8000
+```
+
+a otvor http://localhost:8000
+
+> `index.html` sa dá otvoriť aj dvojklikom, ale mikrofón a offline režim fungujú
+> spoľahlivo len cez `localhost`.
+
+## Skúšanie na tablete / mobile
+
+1. Počítač a tablet musia byť na rovnakej Wi-Fi.
+2. Spusti server s `python3 -m http.server 8000 --bind 0.0.0.0`.
+3. Na tablete otvor `http://<IP-počítača>:8000` (IP zistíš príkazom `hostname -I`).
+4. V prehliadači daj **Pridať na plochu**, potom sa appka otvára ako normálna aplikácia.
+
+⚠️ Mikrofón (mimozemský hlas) prehliadač cez obyčajné `http://` na inom zariadení nepovolí,
+potrebuje `https`. Na nasadenie stačí napr. GitHub Pages alebo Netlify (zadarmo, hneď s https).
+
+## Čo je hotové
+
+| Časť | Čo robí |
+|---|---|
+| 🎨 Kreslenie | štetec, 🌈 dúhový štetec, ✨ trblietky, guma, 3 hrúbky, 12 farieb, späť |
+| ✨ Oživenie | kresba sa vystrihne, „dýcha“, dostane googly oči, ktoré sledujú prst a žmurkajú |
+| 👆 Reakcie na ťuknutie | kýchnutie, dúhové grgnutie, nafúknutie a vyfučanie, chichot, otočka |
+| 🎤 Mimozemský hlas | drž tlačidlo, hovor a appka to prehrá vysokým alebo hlbokým hlasom |
+| 🚀 Hra | letí jej vlastný mimozemšťan, zbiera ⭐, vyhýba sa 🪨, občas preletí 🐄 za +5 bodov |
+| 🪐 Moja galaxia | uložené výtvory s menami, dajú sa znova otvoriť |
+| 🛰️ Správa dňa | každý deň iná zaujímavosť o vesmíre |
+
+## Štruktúra kódu (`app.js`)
+
+- `sfx`: všetky zvuky sa generujú cez Web Audio (žiadne súbory)
+- `draw`: kresliace plátno a vystrihnutie kresby (`cropDrawing`)
+- `alive`: animácia, oči, reakcie (`REACTIONS`), častice, bubliny
+- `game`: hra (spawn predmetov, kolízie, skóre)
+- `renderGalaxy`: zbierka výtvorov
+
+## Nápady na ďalšie verzie
+
+- Nové reakcie: stačí pridať názov do `REACTIONS` a `case` v `react()` a v `frame()`
+- Kreslenie planét a rakiet, ktoré sa potom objavia v hre ako pozadie
+- Nálepky za hviezdy (klobúky, okuliare, korunky pre mimozemšťanov)
+- Viac hier (napr. „nakŕm mimozemšťana“ alebo skákanie po planétach)
+- Nech si ona sama vymyslí, čo má mimozemšťan robiť, a vy to spolu doprogramujete 💜
