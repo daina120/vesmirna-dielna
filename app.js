@@ -1736,6 +1736,7 @@ const hop = (() => {
   const PULL = 95;          // dosah gravitácie planéty nad jej povrchom
   let W = 0, H = 0, raf = null, running = false, lastT = 0;
   let planets, stars, parts, popups, bg, me, camY, score, lives, lastSafe, inv, mine;
+  let tempo = 1;            // rastie s každou novou planétou: všetko sa točí a skáče rýchlejšie
   const imgCache = new Map();
 
   function resize() {
@@ -1758,7 +1759,7 @@ const hop = (() => {
     const lvl = planets.length;
     const p = {
       r: prev ? clamp(rand(44, 70) - lvl * 0.5, 34, 70) : 62,
-      spin: (prev ? rand(0.7, 1.1) + Math.min(lvl * 0.025, 0.8) : 0.7) * (Math.random() < 0.5 ? -1 : 1),
+      spin: (prev ? rand(0.7, 1.1) : 0.7) * (Math.random() < 0.5 ? -1 : 1),
       rot: 0, hue: rand(0, 360), visited: !prev,
       img: mine.length && Math.random() < 0.55 ? pick(mine) : null,
     };
@@ -1778,7 +1779,7 @@ const hop = (() => {
     me = { on: 0, from: 0, a: -Math.PI / 2, x: 0, y: 0, vx: 0, vy: 0, fly: 0, w: img.width * k, h: img.height * k, squash: 0 };
     camY = planets[0].y - H * 0.68;
     bg = Array.from({ length: 90 }, () => ({ x: rand(0, W), y: rand(0, H), z: rand(0.15, 0.6), r: rand(0.6, 2) }));
-    score = 0; lives = 3; lastSafe = 0; inv = 0;
+    score = 0; lives = 3; lastSafe = 0; inv = 0; tempo = 1;
     place();
     updateHud();
   }
@@ -1800,8 +1801,9 @@ const hop = (() => {
 
   function jump() {
     if (!running || me.on < 0) return;
-    me.vx = Math.cos(me.a) * SPEED;
-    me.vy = Math.sin(me.a) * SPEED;
+    const v = SPEED * Math.sqrt(tempo);
+    me.vx = Math.cos(me.a) * v;
+    me.vy = Math.sin(me.a) * v;
     me.from = me.on; me.on = -1; me.fly = 0;
     sfx.jump();
   }
@@ -1817,7 +1819,9 @@ const hop = (() => {
       score++;
       lastSafe = i;
       const n = planets.filter((q) => q.visited).length - 1;
-      popup(n % 5 === 0 ? `+1 Super! 🎉` : pick(["+1 Hop!", "+1 Bum!", "+1 Juchú!"]), me.x, me.y - 40);
+      tempo = Math.min(2.3, 1 + n * 0.06);   // po ~20 planétach je to viac ako 2× rýchlejšie
+      if (n % 5 === 0) { popup("+1 Rýchlejšie! ⚡", me.x, me.y - 40, "#4fc3ff"); sfx.spin(); }
+      else popup(pick(["+1 Hop!", "+1 Bum!", "+1 Juchú!"]), me.x, me.y - 40);
       updateHud();
     } else if (i > lastSafe) lastSafe = i;
   }
@@ -1834,12 +1838,12 @@ const hop = (() => {
   }
 
   function update(dt) {
-    planets.forEach((p) => (p.rot += p.spin * dt));
+    planets.forEach((p) => (p.rot += p.spin * tempo * dt));
     if (inv > 0) inv -= dt;
     if (me.squash > 0) me.squash = Math.max(0, me.squash - dt * 4);
 
     if (me.on >= 0) {
-      me.a += planets[me.on].spin * dt;   // planéta ho nesie dookola
+      me.a += planets[me.on].spin * tempo * dt;   // planéta ho nesie dookola
       place();
     } else {
       me.fly += dt;
