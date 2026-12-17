@@ -19,13 +19,24 @@
     <div class="home-buttons">
       <button class="big-btn pink" id="btn-draw-menu">🎨 Kresliť</button>
       <button class="big-btn blue" data-go="galaxy">🪐 Moja galaxia</button>
+      <button class="big-btn orange" data-go="trip">🔭 Výlet do vesmíru</button>
     </div>
     <div class="fact-card">
       <div class="fact-title">🛰️ Vesmírna správa dňa</div>
       <div id="fact-text"></div>
+      <button class="quiz-btn" id="btn-quiz">❓ Kvíz dňa (+3 ⭐)</button>
     </div>
     <div class="star-counter">⭐ <span id="total-stars">0</span> hviezd spolu</div>
     <div class="next-sticker" id="next-sticker"></div>
+    <div class="overlay" id="quiz">
+      <div class="overlay-card quiz-card">
+        <div class="fact-title">❓ Kvíz dňa</div>
+        <h2 id="quiz-q"></h2>
+        <div class="quiz-answers" id="quiz-answers"></div>
+        <p class="quiz-explain" id="quiz-explain"></p>
+        <button class="big-btn green" id="quiz-close">Hotovo</button>
+      </div>
+    </div>
     <div class="overlay" id="draw-menu">
       <div class="overlay-card">
         <h2>Čo nakreslíš? ✨</h2>
@@ -189,6 +200,38 @@
         <h2>Skáč po planétach! 🪐</h2>
         <p>Planéty sa točia a mimozemšťan s nimi.<br>Ťukni a skočí tam, kam ukazujú bodky.<br>Doskáč čo najvyššie a zbieraj ⭐!</p>
         <button class="big-btn green" id="hop-btn-start">Štart!</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- VÝLET PO SLNEČNEJ SÚSTAVE -->
+  <section id="screen-trip" class="screen">
+    <header class="topbar">
+      <button class="icon-btn" data-go="home" title="Domov">🏠</button>
+      <h2>🔭 Výlet po slnečnej sústave</h2>
+      <button class="big-btn purple small" id="btn-passport">🛂 Pas 0/9</button>
+    </header>
+    <div class="trip-strip" id="trip-strip"></div>
+    <div class="trip-main">
+      <div class="trip-view">
+        <canvas id="trip-canvas"></canvas>
+        <div class="hint trip-hint">👆 Ťukni a skoč!</div>
+      </div>
+      <div class="trip-info">
+        <div class="trip-me">
+          Mám <input type="number" id="me-age" min="1" max="99"> rokov
+          a vážim <input type="number" id="me-kg" min="5" max="150"> kg
+        </div>
+        <h3 id="trip-name"></h3>
+        <ul id="trip-facts"></ul>
+      </div>
+    </div>
+    <div class="overlay" id="passport">
+      <div class="overlay-card">
+        <h2>🛂 Môj vesmírny pas</h2>
+        <p id="passport-text"></p>
+        <div class="stamps" id="stamps"></div>
+        <button class="big-btn green" id="passport-close">Ďalej cestovať 🚀</button>
       </div>
     </div>
   </section>

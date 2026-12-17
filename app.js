@@ -271,6 +271,7 @@ function showFact() {
   $("#next-sticker").textContent = next
     ? `🎁 Ďalšia nálepka ${next.e} pri ${next.cost} ⭐ (chýba ${next.cost - total})`
     : "🎁 Máš všetky nálepky! 🏆";
+  quiz.refreshBtn();
 }
 
 /* ---------------- Navigácia medzi obrazovkami ---------------- */
@@ -287,6 +288,7 @@ function go(name) {
   if (name === "game") game.enter(); else game.stop();
   if (name === "feed") feed.enter(); else feed.stop();
   if (name === "hop") hop.enter(); else hop.stop();
+  if (name === "trip") trip.enter(); else trip.stop();
 }
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-go]");
@@ -2236,6 +2238,551 @@ const hop = (() => {
 $("#btn-hop").onclick = () => { sfx.pop(); go("hop"); };
 
 
+
+
+/* =========================================================
+   7) VÝLET PO SLNEČNEJ SÚSTAVE — skáč podľa gravitácie, zbieraj pečiatky
+   ========================================================= */
+// g = gravitácia v porovnaní so Zemou, au = vzdialenosť od Slnka (Zem = 1)
+const DEST = [
+  { id: "sun", name: "Slnko", sun: true, g: 27.9, ball: 52, colors: ["#fff6b0", "#ff9f1c"],
+    temp: "na povrchu asi 5 500 °C", fun: "Slnko je hviezda. Zmestilo by sa doň asi milión Zemí." },
+  { id: "mercury", name: "Merkúr", g: 0.38, au: 0.39, ball: 16, colors: ["#d6cfc5", "#7d756b"],
+    temp: "cez deň 430 °C, v noci −180 °C", feel: "both", day: "176 našich dní (od východu Slnka po ďalší východ)",
+    year: "88 dní", yearDays: 88, moons: "žiadny", light: "asi 3 minúty",
+    sky: ["#000000", "#16121f"], ground: "rock", gc: ["#a39b90", "#6e665c"],
+    fun: "Je to najmenšia planéta a je najbližšie k Slnku." },
+  { id: "venus", name: "Venuša", g: 0.91, au: 0.72, ball: 25, colors: ["#fbe3a8", "#c98a3c"],
+    temp: "465 °C, najhorúcejšia planéta!", feel: "hot", day: "117 našich dní",
+    year: "225 dní", yearDays: 225, moons: "žiadny", light: "asi 6 minút",
+    sky: ["#c9772e", "#f3cf86"], haze: true, ground: "rock", gc: ["#b9894f", "#7c5628"],
+    fun: "Hustý vzduch tu drží teplo ako perina. Slnko vychádza na západe!" },
+  { id: "earth", name: "Zem", g: 1, au: 1, ball: 26, colors: ["#7fd0ff", "#1f6fd1"],
+    temp: "v priemere 15 °C", feel: "ok", day: "24 hodín",
+    year: "365 dní", yearDays: 365.25, moons: "1, náš Mesiac", light: "asi 8 minút",
+    sky: ["#3d8ef0", "#bfe6ff"], ground: "grass", gc: ["#5fcf6a", "#2f8f3d"],
+    fun: "Jediná planéta, o ktorej vieme, že je na nej život. Aj ty! 🌍" },
+  { id: "moon", name: "Mesiac", g: 0.165, au: 1, ball: 12, colors: ["#f0f0f0", "#8a8a8a"],
+    temp: "cez deň 120 °C, v noci −170 °C", feel: "both", day: "29 a pol našich dní",
+    year: "rok", yearLine: "Okolo Zeme obehne za <b>27 dní</b>, okolo Slnka spolu so Zemou za <b>rok</b>", yearDays: 365.25, moons: "žiadny, sám je mesiacom Zeme", light: "asi 8 minút",
+    sky: ["#000000", "#0b0b14"], earthInSky: true, ground: "rock", gc: ["#c8c8c8", "#8c8c8c"],
+    fun: "Po Mesiaci sa prechádzalo 12 astronautov a ich stopy tu sú dodnes." },
+  { id: "mars", name: "Mars", g: 0.38, au: 1.52, ball: 20, colors: ["#ff9a6b", "#a8381c"],
+    temp: "v priemere −60 °C", feel: "cold", day: "24 hodín a 37 minút",
+    year: "687 dní, skoro 2 naše roky", yearDays: 687, moons: "2, Phobos a Deimos", light: "asi 13 minút",
+    sky: ["#b9774a", "#eac096"], twoMoons: true, ground: "sand", gc: ["#c8613a", "#8e3a1e"],
+    fun: "Je tu najvyššia hora slnečnej sústavy, Olympus Mons." },
+  { id: "jupiter", name: "Jupiter", g: 2.53, au: 5.2, ball: 46, colors: ["#f3dcb5", "#b5794a"],
+    temp: "asi −110 °C", feel: "cold", day: "asi 10 hodín",
+    year: "skoro 12 našich rokov", yearDays: 4333, moons: "vyše 90", light: "asi 43 minút",
+    sky: ["#1d1530", "#c9a27a"], ground: "gas", gc: ["#ead2a8", "#c68b58", "#f3e4c4", "#a86a3d"],
+    fun: "Pevná zem tu nie je, Jupiter je obrovská guľa plynu. Má búrku väčšiu ako celá Zem." },
+  { id: "saturn", name: "Saturn", g: 1.07, au: 9.5, ball: 38, ring: true, colors: ["#f8e7b8", "#c9a35a"],
+    temp: "asi −140 °C", feel: "cold", day: "asi 10 a pol hodiny",
+    year: "29 našich rokov", yearDays: 10759, moons: "vyše 100", light: "asi 1 hodinu a 20 minút",
+    sky: ["#151530", "#d8c08a"], rings: true, ground: "gas", gc: ["#f0dca0", "#d9bd7a", "#efe2bd", "#caa860"],
+    fun: "Je taký ľahký, že by vo veľkej vani plával. Prstence sú z ľadu a kameňov." },
+  { id: "uranus", name: "Urán", g: 0.89, au: 19.2, ball: 31, colors: ["#d4f6f8", "#5fb9c6"],
+    temp: "asi −195 °C", feel: "cold", day: "asi 17 hodín",
+    year: "84 našich rokov", yearDays: 30687, moons: "skoro 30", light: "asi 2 hodiny a 40 minút",
+    sky: ["#0a2230", "#7fd6e0"], ground: "gas", gc: ["#a8e8ee", "#86d2dc", "#bff0f3", "#74c3ce"],
+    fun: "Kotúľa sa okolo Slnka na boku, ako guľa." },
+  { id: "neptune", name: "Neptún", g: 1.14, au: 30, ball: 30, colors: ["#8fb5ff", "#2546b8"],
+    temp: "asi −200 °C", feel: "cold", day: "asi 16 hodín",
+    year: "165 našich rokov", yearDays: 60190, moons: "16", light: "asi 4 hodiny",
+    sky: ["#050e33", "#3a6be0"], ground: "gas", gc: ["#4a7ae8", "#2a55c0", "#6b95f3", "#3563d6"],
+    fun: "Fúkajú tu najsilnejšie vetry v slnečnej sústave, rýchlejšie ako letí lietadlo." },
+];
+const PLACES = DEST.filter((d) => !d.sun);   // 9 miest na pečiatky
+
+/** 1 rok, 2 roky, 5 rokov */
+function rokov(n) { return n === 1 ? "rok" : n >= 2 && n <= 4 ? "roky" : "rokov"; }
+
+function ballStyle(d, size = d.ball) {
+  return `width:${size}px;height:${size}px;background:radial-gradient(circle at 35% 35%, ${d.colors[0]}, ${d.colors[1]})`;
+}
+
+const trip = (() => {
+  const canvas = $("#trip-canvas");
+  const ctx = canvas.getContext("2d");
+  let W = 0, H = 0, raf = null, lastT = 0, t = 0;
+  let cur = null, travel = 0, travelTo = null, bubble = null, fallback = null, stars = [];
+  let jumpY = 0, jumpV = 0, jumping = false, squash = 0;
+
+  const me = () => store.get("me", { age: 8, kg: 25 });
+  const passport = () => store.get("passport", []);
+
+  // --- horný pás planét (veľkosti guličiek zhruba podľa skutočnosti)
+  const strip = $("#trip-strip");
+  DEST.forEach((d) => {
+    const b = document.createElement("button");
+    b.className = "dest";
+    b.dataset.id = d.id;
+    b.innerHTML = `<span class="ball${d.ring ? " ring" : ""}" style="${ballStyle(d)}"></span><span>${d.name}</span><span class="stamp-dot"></span>`;
+    b.onclick = () => choose(d);
+    strip.appendChild(b);
+  });
+
+  // --- vek a váha (aby čísla boli o nej)
+  const ageIn = $("#me-age"), kgIn = $("#me-kg");
+  const saveMe = () => {
+    const age = clamp(Math.round(+ageIn.value || 8), 1, 99), kg = clamp(Math.round(+kgIn.value || 25), 5, 150);
+    store.set("me", { age, kg });
+    if (cur) fillInfo();
+  };
+  ageIn.addEventListener("change", saveMe);
+  kgIn.addEventListener("change", saveMe);
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    stars = Array.from({ length: 90 }, () => ({ x: rand(0, 1), y: rand(0, 0.75), r: rand(0.5, 1.8) }));
+  }
+
+  /** Jej mimozemšťan, a keď ešte žiadny nie je, požičaný 👽. */
+  function alienImg() {
+    if (creature.img) return creature.img;
+    if (!fallback) {
+      fallback = document.createElement("canvas");
+      fallback.width = fallback.height = 200;
+      const x = fallback.getContext("2d");
+      x.font = '170px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",serif';
+      x.textAlign = "center"; x.textBaseline = "middle";
+      x.fillText("👽", 100, 112);
+    }
+    return fallback;
+  }
+
+  function say(text, life = 2.5) { bubble = { text, life }; }
+
+  function jumpText(d) {
+    const h = 0.4 / d.g;   // dieťa na Zemi vyskočí asi 40 cm
+    return h < 1 ? `${Math.round(h * 100)} cm` : `${h.toFixed(1).replace(".", ",")} m`;
+  }
+
+  function fillInfo(jumped = false) {
+    const d = cur, m = me();
+    $("#trip-name").innerHTML = `<span class="ball" style="${ballStyle(d, 28)};display:inline-block;vertical-align:middle;border-radius:50%"></span> ${d.name}`;
+    const li = [];
+    if (d.sun) {
+      li.push(`🔥 Sem nepoletíme, zhoreli by sme! Teplota: <b>${d.temp}</b>`);
+      li.push(`⚖️ Keby sa tu dalo stáť, vážila by si <b>${Math.round(m.kg * d.g)} kg</b>, skoro ako krava!`);
+      li.push(`💡 ${d.fun}`);
+    } else {
+      li.push(`<li class="jump">🦘 Výskok: <b>${jumped ? jumpText(d) : "ťukni a skoč!"}</b>${d.id !== "earth" ? " (na Zemi asi 40 cm)" : ""}</li>`);
+      li.push(`⚖️ Vážila by si <b>${Math.round(m.kg * d.g)} kg</b> (na Zemi ${m.kg} kg)`);
+      const age = (m.age * 365.25) / d.yearDays;
+      if (d.id === "earth" || d.id === "moon") li.push(`🎂 Máš tu <b>${m.age} ${rokov(m.age)}</b>, rovnako ako doma`);
+      else if (age < 1) li.push(`🎂 Ešte by si nemala ani <b>1 rok</b>, bola by si bábätko! 👶`);
+      else li.push(`🎂 Tu by si mala <b>${Math.floor(age)} ${rokov(Math.floor(age))}</b>!`);
+      li.push(`📅 ${d.yearLine || `Rok tu trvá <b>${d.year}</b>`}`);
+      li.push(`☀️ Deň tu trvá <b>${d.day}</b>`);
+      li.push(`🌡️ Teplota: <b>${d.temp}</b>`);
+      li.push(`🌙 Mesiace: <b>${d.moons}</b>`);
+      li.push(`💡 Svetlo zo Slnka sem letí <b>${d.light}</b>`);
+      li.push(`🪐 ${d.fun}`);
+    }
+    $("#trip-facts").innerHTML = li.map((x) => (x.startsWith("<li") ? x : `<li>${x}</li>`)).join("");
+  }
+
+  function refreshStrip() {
+    const got = passport();
+    $$("#trip-strip .dest").forEach((b) => {
+      b.classList.toggle("active", !!cur && b.dataset.id === cur.id);
+      b.querySelector(".stamp-dot").textContent = got.includes(b.dataset.id) ? "🛂" : "";
+    });
+    $("#btn-passport").textContent = `🛂 Pas ${got.length}/${PLACES.length}`;
+  }
+
+  function choose(d) {
+    sfx.pop();
+    if (d.sun) {
+      if (cur && !cur.sun) d.prev = cur.id;   // obloha ostane z planéty, kde stojíme
+      cur = d; fillInfo(); refreshStrip();
+      say("Tam nie! Zhorel by som! 🔥");
+      sfx.boing();
+      return;
+    }
+    if (travel > 0 || (cur && cur.id === d.id)) return;
+    travelTo = d; travel = 1.3; jumping = false; jumpY = 0;
+    sfx.spin();
+  }
+
+  function arrive(d) {
+    cur = d;
+    fillInfo();
+    const got = passport();
+    if (!got.includes(d.id)) {
+      got.push(d.id);
+      store.set("passport", got);
+      let gain = 3;
+      if (got.length === PLACES.length) gain += 10;
+      const fresh = bankStars(gain);
+      sfx.star();
+      toast(got.length === PLACES.length
+        ? `🏅 Navštívila si všetky miesta! +${gain} ⭐`
+        : `🛂 Nová pečiatka: ${d.name}! +3 ⭐` + (fresh.length ? ` 🎁 ${fresh.map((x) => x.e).join(" ")}` : ""));
+    }
+    refreshStrip();
+    const hello = { earth: "Doma! 🏡", moon: "Juchú, som ľahučký! 🌕" }[d.id]
+      || (d.ground === "gas" ? "Hups, tu nie je pevná zem! ☁️" : d.feel === "hot" ? "Uff, tu je horúco! 🥵" : d.feel === "cold" ? "Brrr, zima! 🥶" : "Raz horúco, raz zima!");
+    say(hello);
+  }
+
+  function jump() {
+    if (!cur || cur.sun || travel > 0 || jumping) return;
+    jumping = true;
+    jumpV = Math.sqrt(2 * gPx(1) * H * 0.07);   // rovnaký odraz všade, rozdiel robí gravitácia
+    sfx.jump();
+  }
+  // gravitácia v pixeloch: na Zemi trvá skok asi pol sekundy
+  const gPx = (g) => 1.85 * H * g;
+
+  function update(dt) {
+    t += dt;
+    if (bubble) { bubble.life -= dt; if (bubble.life <= 0) bubble = null; }
+    if (squash > 0) squash = Math.max(0, squash - dt * 4);
+    if (travel > 0) {
+      travel -= dt;
+      if (travel <= 0) arrive(travelTo);
+      return;
+    }
+    if (jumping) {
+      jumpV -= gPx(cur.g) * dt;
+      jumpY += jumpV * dt;
+      if (jumpY <= 0) {
+        jumpY = 0; jumping = false; squash = 1;
+        sfx.land();
+        fillInfo(true);
+        say(cur.g < 0.5 ? "Letím ako pierko! 🪶" : cur.g > 2 ? "Uff, som ťažký ako slon! 🐘" : "Hop!", 1.6);
+      }
+    }
+  }
+
+  function drawSky(d) {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, d.sky[0]); g.addColorStop(1, d.sky[1]);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    const dark = ["#000000", "#050e33", "#0a2230", "#151530", "#1d1530"].includes(d.sky[0]);
+    if (dark) {
+      ctx.fillStyle = "#fff";
+      stars.forEach((s) => { ctx.globalAlpha = 0.5 + Math.sin(t * 2 + s.x * 40) * 0.3; ctx.fillRect(s.x * W, s.y * H, s.r * 2, s.r * 2); });
+      ctx.globalAlpha = 1;
+    }
+    // Slnko: čím ďalej, tým menšie
+    const sr = clamp((H * 0.075) / d.au, 2.5, H * 0.2), sx = W * 0.8, sy = H * 0.2;
+    const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr * 3 + 8);
+    glow.addColorStop(0, "rgba(255,240,180,.9)"); glow.addColorStop(1, "rgba(255,240,180,0)");
+    ctx.globalAlpha = d.haze ? 0.5 : 1;
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, sy, sr * 3 + 8, 0, 7); ctx.fill();
+    ctx.fillStyle = "#fff6c8"; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 7); ctx.fill();
+    ctx.globalAlpha = 1;
+    if (d.au > 3) {
+      ctx.font = "bold 14px system-ui"; ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,255,255,.75)";
+      ctx.fillText("☝️ to malé je Slnko", sx, sy + Math.max(sr, 6) + 22);
+    }
+    if (d.earthInSky) {   // z Mesiaca vidno Zem
+      const ex = W * 0.25, ey = H * 0.22, er = H * 0.07;
+      const eg = ctx.createRadialGradient(ex - er * 0.3, ey - er * 0.3, 2, ex, ey, er);
+      eg.addColorStop(0, "#9fdcff"); eg.addColorStop(1, "#1f5fb8");
+      ctx.fillStyle = eg; ctx.beginPath(); ctx.arc(ex, ey, er, 0, 7); ctx.fill();
+      ctx.fillStyle = "#4fbf5a"; ctx.beginPath(); ctx.ellipse(ex + er * 0.2, ey - er * 0.1, er * 0.35, er * 0.25, 0.5, 0, 7); ctx.fill();
+      ctx.font = "bold 14px system-ui"; ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,255,255,.8)";
+      ctx.fillText("Zem 🌍", ex, ey + er + 18);
+    }
+    if (d.twoMoons) {
+      ctx.fillStyle = "#d9c8b8";
+      ctx.beginPath(); ctx.arc(W * 0.3, H * 0.15, 6, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(W * 0.48, H * 0.3, 3, 0, 7); ctx.fill();
+    }
+    if (d.rings) {   // prstence Saturna cez celú oblohu
+      [["rgba(245,228,170,.85)", 16], ["rgba(214,186,120,.8)", 10], ["rgba(250,240,200,.7)", 6]].forEach(([col, lw], i) => {
+        ctx.strokeStyle = col; ctx.lineWidth = lw;
+        ctx.beginPath(); ctx.ellipse(W * 0.5, H * 1.05, W * 0.75 + i * 22, H * 0.7 + i * 22, -0.1, Math.PI * 1.02, Math.PI * 1.98); ctx.stroke();
+      });
+    }
+  }
+
+  function drawGround(d, gy) {
+    if (d.ground === "gas") {
+      // pásy oblakov, ktoré sa pomaly hýbu
+      for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = d.gc[i % d.gc.length];
+        ctx.beginPath();
+        const y0 = gy + i * ((H - gy) / 5) - 6;
+        ctx.moveTo(0, H);
+        for (let x = 0; x <= W; x += 20) ctx.lineTo(x, y0 + Math.sin(x / 60 + t * 0.8 + i) * 5);
+        ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+      }
+      return;
+    }
+    const g = ctx.createLinearGradient(0, gy, 0, H);
+    g.addColorStop(0, d.gc[0]); g.addColorStop(1, d.gc[1]);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    ctx.lineTo(0, gy + 10);
+    ctx.quadraticCurveTo(W / 2, gy - 18, W, gy + 10);
+    ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+    if (d.ground === "rock" || d.ground === "sand") {   // krátery a kamene
+      ctx.fillStyle = "rgba(0,0,0,.18)";
+      [[0.12, 0.3, 40], [0.7, 0.5, 60], [0.88, 0.2, 26], [0.3, 0.75, 34], [0.55, 0.85, 22]].forEach(([x, y, r]) => {
+        ctx.beginPath(); ctx.ellipse(W * x, gy + (H - gy) * y, r, r * 0.35, 0, 0, 7); ctx.fill();
+      });
+    }
+    if (d.ground === "grass") {
+      ctx.font = "26px serif"; ctx.textAlign = "center";
+      ["🌷", "🌼", "🌳", "🌷"].forEach((e, i) => ctx.fillText(e, W * (0.1 + i * 0.27), gy + (H - gy) * (0.45 + (i % 2) * 0.25)));
+    }
+  }
+
+  function drawAlien(d, gy) {
+    const img = alienImg();
+    const ah = clamp(H * 0.24, 70, 190);
+    const aw = (img.width / img.height) * ah;
+    const ax = W * 0.42;
+    const shiver = (d.feel === "cold" || (d.feel === "both" && Math.sin(t * 1.5) < 0)) ? Math.sin(t * 50) * 2 : 0;
+    const hot = d.feel === "hot" || (d.feel === "both" && Math.sin(t * 1.5) >= 0);
+    // tieň
+    ctx.fillStyle = "rgba(0,0,0,.25)";
+    const k = 1 - Math.min(0.7, jumpY / (H * 0.6));
+    ctx.beginPath(); ctx.ellipse(ax, gy + 4, aw * 0.4 * k, 9 * k, 0, 0, 7); ctx.fill();
+    const sq = 1 - Math.sin(squash * Math.PI) * 0.2 + Math.sin(t * 3) * 0.02;
+    ctx.save();
+    ctx.translate(ax + shiver, gy - jumpY);
+    ctx.scale(2 - sq, sq);
+    ctx.drawImage(img, -aw / 2, -ah, aw, ah);
+    if (creature.img) {
+      const er = clamp(Math.min(aw, ah) * 0.13, 7, 20);
+      [-1, 1].forEach((sd) => {
+        const ex = sd * aw * 0.17, ey = -ah / 2 - ah * 0.22;
+        ctx.fillStyle = "#fff"; ctx.strokeStyle = "#222"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(ex, ey, er, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#111";
+        ctx.beginPath(); ctx.arc(ex + Math.sin(t) * er * 0.3, ey - (jumping ? er * 0.35 : 0), er * 0.5, 0, 7); ctx.fill();
+      });
+      ctx.save(); ctx.translate(0, -ah / 2);
+      drawStickers(ctx, creature.stickers, aw, ah);
+      ctx.restore();
+    }
+    // horúco = kvapky potu, zima = cencúľ
+    if (hot) {
+      ctx.fillStyle = "#7fd0ff";
+      for (let i = 0; i < 3; i++) {
+        const p = (t * 1.2 + i / 3) % 1;
+        ctx.beginPath(); ctx.ellipse(-aw * 0.35 + i * aw * 0.35, -ah * 0.9 + p * ah * 0.5, 4, 6, 0, 0, 7);
+        ctx.globalAlpha = 1 - p; ctx.fill(); ctx.globalAlpha = 1;
+      }
+    } else if (shiver) {
+      ctx.fillStyle = "#e6f7ff";
+      ctx.beginPath(); ctx.moveTo(aw * 0.05, -ah * 0.45); ctx.lineTo(aw * 0.12, -ah * 0.45); ctx.lineTo(aw * 0.085, -ah * 0.3); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    // bublina
+    if (bubble) {
+      ctx.globalAlpha = Math.min(1, bubble.life * 2);
+      ctx.font = "bold 24px 'Comic Sans MS', 'Comic Neue', system-ui";
+      ctx.textAlign = "center";
+      const bw = ctx.measureText(bubble.text).width + 28;
+      const bx = clamp(ax + aw * 0.6, bw / 2 + 6, W - bw / 2 - 6), by = Math.max(30, gy - jumpY - ah - 30);
+      ctx.fillStyle = "#fff";
+      roundRect(ctx, bx - bw / 2, by - 22, bw, 40, 20); ctx.fill();
+      ctx.fillStyle = "#3a1d6e";
+      ctx.fillText(bubble.text, bx, by + 6);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, W, H);
+    if (travel > 0) {   // let medzi planétami: hviezdy uháňajú okolo
+      ctx.fillStyle = "#07041a"; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = "rgba(255,255,255,.8)";
+      const k = 1 - travel / 1.3;
+      for (let i = 0; i < 60; i++) {
+        const a = i * 2.39996, r0 = ((i * 37 + t * 900) % (W * 0.7));
+        ctx.lineWidth = 1 + (i % 3);
+        ctx.beginPath();
+        ctx.moveTo(W / 2 + Math.cos(a) * r0, H / 2 + Math.sin(a) * r0);
+        ctx.lineTo(W / 2 + Math.cos(a) * (r0 + 20 + k * 60), H / 2 + Math.sin(a) * (r0 + 20 + k * 60));
+        ctx.stroke();
+      }
+      ctx.font = "bold 26px 'Comic Sans MS', 'Comic Neue', system-ui";
+      ctx.textAlign = "center"; ctx.fillStyle = "#fff";
+      ctx.fillText(`Letíme: ${travelTo.name} 🚀`, W / 2, H * 0.85);
+      const img = alienImg(), s = clamp(H * 0.16, 50, 120) / Math.max(img.width, img.height);
+      ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(Math.sin(t * 6) * 0.2);
+      ctx.drawImage(img, (-img.width * s) / 2, (-img.height * s) / 2, img.width * s, img.height * s);
+      ctx.restore();
+      return;
+    }
+    const d = cur.sun ? DEST.find((x) => x.id === (cur.prev || "earth")) : cur;
+    const gy = H * 0.8;
+    drawSky(d);
+    drawGround(d, gy);
+    drawAlien(d, gy);
+  }
+
+  function loop(ts) {
+    const dt = Math.min(1 / 30, (ts - (lastT || ts)) / 1000) || 1 / 60;
+    lastT = ts;
+    update(dt);
+    render();
+    raf = requestAnimationFrame(loop);
+  }
+
+  canvas.addEventListener("pointerdown", (e) => { e.preventDefault(); sfx.unlock(); jump(); });
+  window.addEventListener("keydown", (e) => {
+    if (currentScreen === "trip" && (e.key === " " || e.key === "ArrowUp")) { e.preventDefault(); jump(); }
+  });
+  window.addEventListener("resize", () => { if (raf) resize(); });
+
+  // pas s pečiatkami
+  $("#btn-passport").onclick = () => {
+    sfx.pop();
+    const got = passport();
+    $("#passport-text").textContent = got.length === PLACES.length
+      ? "Navštívila si úplne všetko! Si skutočná vesmírna cestovateľka. 🏅"
+      : `Máš ${got.length} z ${PLACES.length} pečiatok. Za každú novú dostaneš 3 ⭐.`;
+    $("#stamps").innerHTML = PLACES.map((d) => got.includes(d.id)
+      ? `<div class="stamp got"><span class="ball" style="${ballStyle(d, 30)}"></span>${d.name}</div>`
+      : `<div class="stamp">❔<br>?</div>`).join("");
+    $("#passport").classList.add("show");
+  };
+  $("#passport-close").onclick = () => { sfx.pop(); $("#passport").classList.remove("show"); };
+
+  return {
+    enter() {
+      const m = me();
+      ageIn.value = m.age; kgIn.value = m.kg;
+      resize();
+      if (!cur || cur.sun) { cur = null; arrive(DEST.find((x) => x.id === "earth")); }
+      else { fillInfo(); refreshStrip(); }
+      lastT = 0;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(loop);
+    },
+    stop() { cancelAnimationFrame(raf); raf = null; $("#passport").classList.remove("show"); },
+  };
+})();
+
+/* =========================================================
+   8) KVÍZ DŇA — jedna otázka denne, správne na prvý pokus = 3 ⭐
+   ========================================================= */
+// a[0] je vždy správna odpoveď (na obrazovke sa poradie zamieša)
+const QUIZ = [
+  { q: "Ktorá planéta je najväčšia?", a: ["Jupiter", "Zem", "Mars"], e: "Do Jupitera by sa zmestili všetky ostatné planéty dokopy." },
+  { q: "Ktorá planéta je najbližšie k Slnku?", a: ["Merkúr", "Venuša", "Neptún"], e: "Merkúr je najbližšie k Slnku a je aj najmenší." },
+  { q: "Prečo je Mars červený?", a: ["Má hrdzavý piesok", "Je veľmi horúci", "Je pokrytý jahodami"], e: "Piesok a kamene na Marse obsahujú hrdzu." },
+  { q: "Ako dlho letí svetlo zo Slnka na Zem?", a: ["Asi 8 minút", "Asi 1 sekundu", "Asi 1 deň"], e: "Svetlo je strašne rýchle, ale Slnko je veľmi ďaleko." },
+  { q: "Kto bol prvý človek vo vesmíre?", a: ["Jurij Gagarin", "Neil Armstrong", "Ivan Bella"], e: "Gagarin letel do vesmíru v roku 1961." },
+  { q: "Kto bol prvý Slovák vo vesmíre?", a: ["Ivan Bella", "Jurij Gagarin", "Neil Armstrong"], e: "Ivan Bella letel v roku 1999 na stanicu Mir." },
+  { q: "Ktorá planéta má najznámejšie prstence?", a: ["Saturn", "Mars", "Merkúr"], e: "Saturnove prstence sú z ľadu a kameňov." },
+  { q: "Koľko by si vážila na Mesiaci?", a: ["Menej ako na Zemi", "Viac ako na Zemi", "Rovnako"], e: "Na Mesiaci je slabšia gravitácia, vážila by si asi šesťkrát menej." },
+  { q: "Prečo je na Mesiaci obloha čierna aj cez deň?", a: ["Nie je tam vzduch", "Je tam stále noc", "Je tam dym"], e: "Modrú oblohu robí vzduch a ten na Mesiaci nie je." },
+  { q: "Čo je padajúca hviezda?", a: ["Kamienok, ktorý zhorí vo vzduchu", "Hviezda, ktorá spadla", "Lietadlo"], e: "Hviezdy nepadajú. Je to malý kamienok z vesmíru." },
+  { q: "Ako sa volá naša galaxia?", a: ["Mliečna dráha", "Andromeda", "Slnečná cesta"], e: "Je v nej viac ako sto miliárd hviezd." },
+  { q: "Ktorá planéta je najhorúcejšia?", a: ["Venuša", "Merkúr", "Mars"], e: "Venuša má hustý vzduch, ktorý drží teplo ako perina." },
+  { q: "Koľko mesiacov má Zem?", a: ["Jeden", "Dva", "Žiadny"], e: "Máme jeden Mesiac. Mars má dva, Jupiter vyše 90." },
+  { q: "Ktorá planéta sa kotúľa okolo Slnka na boku?", a: ["Urán", "Saturn", "Zem"], e: "Urán je naklonený na bok, ako guľa." },
+  { q: "Čo je Slnko?", a: ["Hviezda", "Planéta", "Mesiac"], e: "Slnko je hviezda. Iné hviezdy sú tiež slnká, len veľmi ďaleko." },
+  { q: "Kde je najvyššia hora v slnečnej sústave?", a: ["Na Marse", "Na Zemi", "Na Mesiaci"], e: "Olympus Mons na Marse je asi dva a pol krát vyšší ako Mount Everest." },
+  { q: "Prečo hviezdy blikajú?", a: ["Ich svetlo prechádza nepokojným vzduchom", "Zapínajú sa a vypínajú", "Mávajú nám"], e: "Vzduch nad nami sa hýbe, a tak sa svetlo hviezd chveje." },
+  { q: "Čo spôsobuje príliv a odliv v mori?", a: ["Mesiac", "Vietor", "Ryby"], e: "Mesiac svojou gravitáciou ťahá vodu v moriach." },
+  { q: "Ako spia astronauti na vesmírnej stanici?", a: ["V spacáku pripevnenom na stene", "V normálnej posteli", "Vôbec nespia"], e: "Spacák je pripevnený, aby počas spánku neodleteli." },
+  { q: "Prečo astronauti vo vesmíre nesypú soľ?", a: ["Zrniečka by lietali všade", "Soľ je tam zakázaná", "Nemajú ju radi"], e: "Majú ju rozpustenú v tekutine." },
+  { q: "Aký tvar má plameň sviečky vo vesmíre?", a: ["Guľatý", "Špicatý", "Štvorcový"], e: "Bez gravitácie teplý vzduch nestúpa hore, a tak je plameň guľatý a modrý." },
+  { q: "Ktorá planéta má mesiace Phobos a Deimos?", a: ["Mars", "Jupiter", "Venuša"], e: "Ich mená znamenajú Strach a Hrôza." },
+  { q: "Ktorý mesiac má stovky sopiek?", a: ["Io", "Titan", "Náš Mesiac"], e: "Io obieha okolo Jupitera." },
+  { q: "Čo je čierna diera?", a: ["Miesto, odkiaľ neunikne ani svetlo", "Diera v Zemi", "Tmavá planéta"], e: "Má takú silnú gravitáciu, že z nej nič neutečie." },
+  { q: "Koľko dní trvá rok na Zemi?", a: ["365", "30", "100"], e: "Za 365 dní obletí Zem raz okolo Slnka." },
+  { q: "Čo je kométa?", a: ["Ľadová guľa s chvostom", "Malá hviezda", "Raketa"], e: "Keď sa priblíži k Slnku, narastie jej žiariaci chvost." },
+  { q: "Ktoré zviera letelo ako prvé okolo Zeme?", a: ["Fenka Lajka", "Mačka", "Opica"], e: "Lajka letela v roku 1957." },
+  { q: "Prečo sa Zemi hovorí Modrá planéta?", a: ["Má veľa vody", "Je veľmi studená", "Je natretá na modro"], e: "Väčšinu Zeme pokrývajú moria a oceány." },
+  { q: "Kedy nastane zatmenie Slnka?", a: ["Keď je Mesiac medzi Slnkom a Zemou", "Keď prší", "Každú noc"], e: "Mesiac vtedy zakryje Slnko." },
+  { q: "Na ktorej planéte fúkajú najsilnejšie vetry?", a: ["Neptún", "Mars", "Merkúr"], e: "Vetry na Neptúne sú rýchlejšie ako lietadlo." },
+  { q: "Má Jupiter pevný povrch, na ktorý sa dá postaviť?", a: ["Nie, je z plynu", "Áno, kamenný", "Áno, piesočný"], e: "Jupiter je obrovská guľa plynu." },
+  { q: "Kde by si vyskočila najvyššie?", a: ["Na Mesiaci", "Na Zemi", "Na Jupiteri"], e: "Mesiac má najslabšiu gravitáciu z týchto troch. Vyskúšaj to vo Výlete do vesmíru!" },
+  { q: "Ako sa volá trpasličia planéta s ľadovým srdcom?", a: ["Pluto", "Mars", "Urán"], e: "Srdce na Plute vyfotila sonda New Horizons." },
+  { q: "Čo je Polárka?", a: ["Hviezda, ktorá stojí skoro na jednom mieste", "Planéta", "Kométa"], e: "Podľa nej sa kedysi orientovali námorníci." },
+  { q: "Ako sa volá robotické autíčko, ktoré jazdí po Marse?", a: ["Perseverance", "Voyager", "Hubble"], e: "Mal so sebou aj malý vrtuľník Ingenuity." },
+  { q: "Čo je Voyager 1?", a: ["Sonda, ktorá je najďalej od Zeme", "Raketa na Mesiac", "Ďalekohľad"], e: "Letí vesmírom už od roku 1977." },
+  { q: "Aká zima je ďaleko vo vesmíre?", a: ["Skoro −270 °C", "0 °C", "−10 °C"], e: "Ďaleko od hviezd je takmer najväčšia možná zima." },
+  { q: "Prečo vo vesmíre nepočuť zvuk?", a: ["Nie je tam vzduch", "Všetci spia", "Je tam príliš hlučno"], e: "Zvuk potrebuje vzduch, aby sa mohol šíriť." },
+  { q: "Ktorá planéta je najmenšia?", a: ["Merkúr", "Jupiter", "Zem"], e: "Merkúr je len o trochu väčší ako náš Mesiac." },
+  { q: "Kde vychádza Slnko na Venuši?", a: ["Na západe", "Na východe", "Nikdy nevychádza"], e: "Venuša sa točí opačne ako väčšina planét." },
+  { q: "Čo je asteroid?", a: ["Kameň, ktorý obieha okolo Slnka", "Malá hviezda", "Mesiac Zeme"], e: "Najviac asteroidov je medzi Marsom a Jupiterom." },
+  { q: "Koľko planét je v slnečnej sústave?", a: ["8", "5", "12"], e: "Merkúr, Venuša, Zem, Mars, Jupiter, Saturn, Urán a Neptún." },
+  { q: "Ktorý ďalekohľad odštartoval na Vianoce 2021?", a: ["Ďalekohľad Jamesa Webba", "Hubblov ďalekohľad", "Galileov ďalekohľad"], e: "Vidí svetlo, ktoré vyletelo, keď bol vesmír ešte mladý." },
+  { q: "Čo je Večernica?", a: ["Planéta Venuša", "Mesiac", "Polárka"], e: "Venuša večer na oblohe svieti najjasnejšie." },
+  { q: "Prečo je Urán modrý?", a: ["Má vo vzduchu plyn metán", "Je celý z vody", "Odráža more zo Zeme"], e: "Metán pohlcuje červené svetlo, a tak planéta vyzerá modrá." },
+  { q: "Na ktorej planéte by si mala narodeniny najčastejšie?", a: ["Na Merkúre", "Na Zemi", "Na Neptúne"], e: "Rok na Merkúre trvá len 88 dní!" },
+];
+
+const quiz = (() => {
+  const dayNo = () => { const n = new Date(); return Math.floor((n - n.getTimezoneOffset() * 60000) / 86400000); };
+  let q = null, tries = 0;
+
+  function refreshBtn() {
+    const done = store.get("quizDay", -1) === dayNo();
+    const b = $("#btn-quiz");
+    b.textContent = done ? "✅ Kvíz dňa splnený" : "❓ Kvíz dňa (+3 ⭐)";
+    b.classList.toggle("done", done);
+  }
+
+  function finish(correctBtn) {
+    $$("#quiz-answers .quiz-ans").forEach((x) => (x.disabled = true));
+    correctBtn.classList.add("right");
+    $("#quiz-explain").textContent = "💡 " + q.e;
+    $("#quiz-close").hidden = false;
+  }
+
+  function open() {
+    sfx.pop();
+    q = QUIZ[dayNo() % QUIZ.length];
+    tries = 0;
+    const done = store.get("quizDay", -1) === dayNo();
+    $("#quiz-q").textContent = q.q;
+    $("#quiz-explain").textContent = "";
+    $("#quiz-close").hidden = true;
+    const box = $("#quiz-answers");
+    box.innerHTML = "";
+    const order = q.a.map((text, i) => ({ text, ok: i === 0 })).sort(() => Math.random() - 0.5);
+    let correctBtn = null;
+    order.forEach((o) => {
+      const b = document.createElement("button");
+      b.className = "quiz-ans";
+      b.textContent = o.text;
+      b.onclick = () => {
+        if (!o.ok) {
+          tries++;
+          b.classList.add("wrong"); b.disabled = true;
+          sfx.boing();
+          $("#quiz-explain").textContent = "Skús ešte raz! 🤔";
+          return;
+        }
+        const gain = tries === 0 ? 3 : 1;
+        store.set("quizDay", dayNo());
+        const fresh = bankStars(gain);
+        sfx.star();
+        toast(`Správne! +${gain} ⭐` + (fresh.length ? ` 🎁 ${fresh.map((x) => x.e).join(" ")}` : ""));
+        finish(b);
+        refreshBtn();
+        showFact();
+      };
+      box.appendChild(b);
+      if (o.ok) correctBtn = b;
+    });
+    if (done) finish(correctBtn);   // dnes už splnené: len ukáž správnu odpoveď
+    $("#quiz").classList.add("show");
+  }
+
+  $("#btn-quiz").onclick = open;
+  $("#quiz-close").onclick = () => { sfx.pop(); $("#quiz").classList.remove("show"); };
+  return { refreshBtn };
+})();
 
 /* ---------------- Štart ---------------- */
 showFact();

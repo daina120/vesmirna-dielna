@@ -42,6 +42,8 @@ potrebuje `https`. Na nasadenie stačí napr. GitHub Pages alebo Netlify (zadarm
 | 🚀 Hra | letí jej vlastný mimozemšťan, zbiera ⭐, vyhýba sa 🪨, občas preletí 🐄 za +5 bodov; chytená raketa (jej nakreslená, inak 🚀) = 5 s TURBO: rýchlejšie, asteroidy rozbíja, hviezdy priťahuje, 2× body |
 | 🍕 Nakŕm ma! | druhá hra: zhora padá jedlo, mimozemšťan ho chytá do pusy a guľatie; 🥦 = dúhové grgnutie, 🌶️ = páli, 🧁 = srdiečka, ⭐ = 3 body; 🧦👟🔩 sa nejedia (stoja srdiečko). Hviezdy sa rátajú do nálepiek |
 | 🪐 Skáč! | tretia hra: planéty sa točia, ťuknutie = skok tam, kam ukazujú bodky; planéta v dosahu mimozemšťana pritiahne; čím vyššie, tým viac bodov a každou planétou sa hra zrýchľuje (až 2,3×, `tempo`); jej nakreslené planéty sú v hre tiež |
+| 🔭 Výlet do vesmíru | Slnko, 8 planét a Mesiac: mimozemšťan skáče podľa tamojšej gravitácie (na Mesiaci 2,4 m, na Jupiteri 16 cm), váha a vek podľa zadaného veku a váhy, teplota (potí sa / mrzne), deň, rok, mesiace, ako ďaleko letí svetlo zo Slnka; veľkosť Slnka na oblohe podľa vzdialenosti; vesmírny pas s 9 pečiatkami (+3 ⭐ za každú, +10 za všetky) |
+| ❓ Kvíz dňa | na domovskej obrazovke jedna otázka denne zo 46; správne na prvý pokus +3 ⭐, na ďalší +1 ⭐ |
 | 🪐 Moja galaxia | uložené výtvory s menami, dajú sa znova otvoriť |
 | 🪐 Vlastné planéty a rakety | tlačidlo „Do vesmíru“ pri kreslení: planéty sa potom pomaly otáčajú v pozadí hry, rakety prilietajú ako turbo v hre „Poďme lietať!“; dajú sa pozrieť a zmazať v galaxii |
 | 🎁 Nálepky | 14 nálepiek (mašľa, okuliare, korunka…) sa odomykajú za hviezdy z hry; ťahať prstom, ťuknutím zmeniť veľkosť, vytiahnuť ďaleko = odlepiť; lepia sa aj v hre a v galaxii |
@@ -56,6 +58,8 @@ potrebuje `https`. Na nasadenie stačí napr. GitHub Pages alebo Netlify (zadarm
 - `feed`: hra Nakŕm ma (`FOODS` = dobré jedlá a ich efekty, `YUCK` = čo sa nejie)
 - `STICKERS` + `stickers`: zoznam nálepiek (emoji, cena v ⭐, miesto) a zásuvka s nálepkami
 - `hop`: hra Skáč! (`SPEED` = sila skoku, `PULL` = dosah gravitácie planét)
+- `DEST` + `trip`: výlet po slnečnej sústave (údaje o planétach sú v `DEST`)
+- `QUIZ` + `quiz`: kvíz dňa (správna odpoveď je vždy prvá v `a`)
 - `renderGalaxy`: zbierka výtvorov
 
 ## Nápady na ďalšie verzie
