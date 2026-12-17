@@ -40,6 +40,7 @@ potrebuje `https`. Na nasadenie stačí napr. GitHub Pages alebo Netlify (zadarm
 | 👆 Reakcie na ťuknutie | kýchnutie, dúhové grgnutie, nafúknutie a vyfučanie, chichot, otočka |
 | 🎤 Mimozemský hlas | drž tlačidlo, hovor a appka to prehrá vysokým alebo hlbokým hlasom |
 | 🚀 Hra | letí jej vlastný mimozemšťan, zbiera ⭐, vyhýba sa 🪨, občas preletí 🐄 za +5 bodov |
+| 🍕 Nakŕm ma! | druhá hra: zhora padá jedlo, mimozemšťan ho chytá do pusy a guľatie; 🥦 = dúhové grgnutie, 🌶️ = páli, 🧁 = srdiečka, ⭐ = 3 body; 🧦👟🔩 sa nejedia (stoja srdiečko). Hviezdy sa rátajú do nálepiek |
 | 🪐 Moja galaxia | uložené výtvory s menami, dajú sa znova otvoriť |
 | 🪐 Vlastné planéty a rakety | tlačidlo „Do vesmíru“ pri kreslení: planéty sa potom pomaly otáčajú v pozadí hry, rakety občas preletia okolo; dajú sa pozrieť a zmazať v galaxii |
 | 🎁 Nálepky | 14 nálepiek (mašľa, okuliare, korunka…) sa odomykajú za hviezdy z hry; ťahať prstom, ťuknutím zmeniť veľkosť, vytiahnuť ďaleko = odlepiť; lepia sa aj v hre a v galaxii |
@@ -51,11 +52,12 @@ potrebuje `https`. Na nasadenie stačí napr. GitHub Pages alebo Netlify (zadarm
 - `draw`: kresliace plátno a vystrihnutie kresby (`cropDrawing`)
 - `alive`: animácia, oči, reakcie (`REACTIONS`), častice, bubliny
 - `game`: hra (spawn predmetov, kolízie, skóre)
+- `feed`: hra Nakŕm ma (`FOODS` = dobré jedlá a ich efekty, `YUCK` = čo sa nejie)
 - `STICKERS` + `stickers`: zoznam nálepiek (emoji, cena v ⭐, miesto) a zásuvka s nálepkami
 - `renderGalaxy`: zbierka výtvorov
 
 ## Nápady na ďalšie verzie
 
 - Nové reakcie: stačí pridať názov do `REACTIONS` a `case` v `react()` a v `frame()`
-- Viac hier (napr. „nakŕm mimozemšťana“ alebo skákanie po planétach)
+- Viac hier (napr. skákanie po planétach)
 - Nech si ona sama vymyslí, čo má mimozemšťan robiť, a vy to spolu doprogramujete 💜

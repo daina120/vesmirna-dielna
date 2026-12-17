@@ -107,6 +107,11 @@ const sfx = (() => {
       tone({ type: "triangle", from: 1500, to: 600, dur: 0.4, vol: 0.12, delay: 0.5 });
     },
     boing: () => tone({ from: 150, to: 600, dur: 0.35, vol: 0.3 }),
+    chomp() {
+      tone({ type: "square", from: 320, to: 120, dur: 0.08, vol: 0.12 });
+      noise({ dur: 0.08, vol: 0.35, freq: 1500, delay: 0.06 });
+      tone({ type: "square", from: 280, to: 110, dur: 0.08, vol: 0.1, delay: 0.16 });
+    },
     star() {
       tone({ from: 880, dur: 0.08, vol: 0.15 });
       tone({ from: 1320, dur: 0.12, vol: 0.15, delay: 0.07 });
@@ -156,7 +161,7 @@ function showFact() {
 /* ---------------- Navigácia medzi obrazovkami ---------------- */
 let currentScreen = "home";
 function go(name) {
-  if (name === "alive" && !creature.img) name = "draw";
+  if ((name === "alive" || name === "game" || name === "feed") && !creature.img) name = "draw";
   $$(".screen").forEach((s) => s.classList.remove("active"));
   $("#screen-" + name).classList.add("active");
   currentScreen = name;
@@ -164,6 +169,7 @@ function go(name) {
   if (name === "galaxy") renderGalaxy();
   if (name === "alive") alive.start(); else { alive.stop(); stickers.hide(); }
   if (name === "game") game.enter(); else game.stop();
+  if (name === "feed") feed.enter(); else feed.stop();
 }
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-go]");
@@ -1363,6 +1369,292 @@ const game = (() => {
 })();
 
 $("#btn-play").onclick = () => { sfx.pop(); go("game"); };
+
+/* =========================================================
+   5) NAKŔM MIMOZEMŠŤANA — chytaj jedlo rovno do pusy
+   ========================================================= */
+const FOODS = [
+  { e: "🍕", pts: 1 }, { e: "🍩", pts: 1 }, { e: "🍓", pts: 1 }, { e: "🍌", pts: 1 },
+  { e: "🍪", pts: 1 }, { e: "🍎", pts: 1 }, { e: "🍉", pts: 1 },
+  { e: "🥦", pts: 2, fx: "burp" },   // brokolica -> dúhové grgnutie
+  { e: "🌶️", pts: 2, fx: "hot" },    // čili -> páli, para z hlavy
+  { e: "🧁", pts: 2, fx: "love" },   // muffin -> srdiečka
+  { e: "⭐", pts: 3, fx: "star" },
+];
+const YUCK = [
+  { e: "🧦", name: "ponožka" }, { e: "👟", name: "topánka" }, { e: "🔩", name: "skrutka" },
+];
+const YUM = ["Mňam!", "Mňamky!", "Ešte!", "Hmmm!", "Dobrôtka!"];
+
+const feed = (() => {
+  const canvas = $("#feed-canvas");
+  const ctx = canvas.getContext("2d");
+  let W = 0, H = 0, raf = null, running = false;
+  let me, foods, parts, popups, stars, score, lives, eaten, spawnT, fall, targetX, inv, chomp, hot, look;
+  const keys = {};
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function reset() {
+    resize();
+    const img = creature.img;
+    const size = clamp(Math.min(W, H) * 0.26, 90, 210);
+    const s = size / Math.max(img.width, img.height);
+    me = { x: W / 2, vx: 0, w: img.width * s, h: img.height * s, t: 0, shake: 0 };
+    targetX = W / 2;
+    foods = []; parts = []; popups = [];
+    stars = Array.from({ length: 70 }, () => ({ x: rand(0, W), y: rand(0, H), r: rand(0.5, 2), p: rand(0, 6) }));
+    score = 0; lives = 3; eaten = 0; spawnT = 0.6; fall = 2.2; inv = 0; chomp = 0; hot = 0;
+    look = { x: 0, y: -1 };
+    updateHud();
+  }
+
+  function updateHud() {
+    $("#feed-score").textContent = score;
+    $("#feed-hearts").textContent = "❤️".repeat(lives) + "🖤".repeat(3 - lives);
+  }
+
+  const belly = () => 1 + Math.min(eaten, 25) * 0.016;   // čím viac zje, tým je guľatejší
+  const centerY = () => H - 18 - me.h / 2;
+
+  function spawn() {
+    const bad = Math.random() < Math.min(0.3, 0.12 + eaten * 0.004);
+    const f = bad ? { ...pick(YUCK), bad: true } : { ...pick(FOODS) };
+    Object.assign(f, { x: rand(40, W - 40), y: -40, vy: fall * rand(0.85, 1.2), rot: 0, vr: rand(-0.05, 0.05) });
+    foods.push(f);
+  }
+
+  function popup(text, x, y, color = "#ffe27a") { popups.push({ text, x, y, life: 1, color }); }
+
+  function burst(n, make) { for (let i = 0; i < n; i++) parts.push({ life: 1, g: 0.12, ...make(i) }); }
+
+  function eat(f) {
+    const mx = me.x, my = centerY();
+    if (f.bad) {
+      if (inv > 0) return;
+      lives--; inv = 1.2; me.shake = 1;
+      sfx.boing();
+      popup(`Fuj, ${f.name}! 🤢`, mx, my - me.h * 0.6, "#8cf5a8");
+      burst(16, () => ({ x: mx, y: my - me.h * 0.3, vx: rand(-4, 4), vy: rand(-5, -1), r: rand(3, 7), c: "#8cf5a8" }));
+      updateHud();
+      if (lives <= 0) endGame();
+      return;
+    }
+    score += f.pts; eaten++; chomp = 1;
+    updateHud();
+    sfx.chomp();
+    popup(`+${f.pts} ${pick(YUM)}`, mx, my - me.h * 0.6);
+    switch (f.fx) {
+      case "burp":
+        setTimeout(() => { if (running) { sfx.burp(); popup("GRRG! 🌈", me.x, centerY() - me.h * 0.9, "#ff9ee0"); } }, 300);
+        burst(50, (i) => {
+          const a = rand(-Math.PI * 0.85, -Math.PI * 0.15), sp = rand(3, 9);
+          return { x: mx, y: my - me.h * 0.1, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: rand(4, 9), c: `hsl(${(i * 14) % 360},95%,60%)`, g: 0.08 };
+        });
+        break;
+      case "hot":
+        hot = 2; me.shake = 0.6;
+        sfx.sneeze();
+        popup("Páááli! 🔥", mx, my - me.h * 0.9, "#ff7b5c");
+        break;
+      case "love":
+        sfx.giggle();
+        burst(10, () => ({ x: mx + rand(-30, 30), y: my - me.h * 0.4, vx: rand(-1.5, 1.5), vy: rand(-3, -1.5), r: 22, e: "💖", g: -0.01 }));
+        break;
+      case "star":
+        sfx.star();
+        burst(24, () => ({ x: mx, y: my - me.h * 0.3, vx: rand(-5, 5), vy: rand(-6, -1), r: rand(3, 6), c: "#ffe27a" }));
+        break;
+    }
+  }
+
+  function update() {
+    const dt = 1 / 60;
+    if (keys.ArrowLeft || keys.a) targetX -= 12;
+    if (keys.ArrowRight || keys.d) targetX += 12;
+    const half = (me.w * belly()) / 2;
+    targetX = clamp(targetX, half, W - half);
+    me.vx += (targetX - me.x) * 0.1;
+    me.vx *= 0.7;
+    me.x = clamp(me.x + me.vx, half, W - half);
+
+    fall += 0.0012;
+    spawnT -= dt;
+    if (spawnT <= 0) { spawn(); spawnT = Math.max(0.35, rand(0.6, 1.1) * (2.2 / fall)); }
+    if (inv > 0) inv -= dt;
+    if (chomp > 0) chomp = Math.max(0, chomp - dt * 5);
+    if (hot > 0) {
+      hot -= dt;
+      if (Math.random() < 0.4) parts.push({ x: me.x + rand(-me.w * 0.3, me.w * 0.3), y: centerY() - me.h * 0.5, vx: rand(-0.5, 0.5), vy: rand(-2.5, -1), r: rand(6, 12), c: "rgba(255,255,255,.6)", life: 1, g: -0.01 });
+    }
+    if (me.shake > 0) me.shake = Math.max(0, me.shake - dt * 2);
+
+    // chytanie: jedlo musí trafiť hlavu (horná polovica mimozemšťana)
+    const cy = centerY(), headTop = cy - me.h * 0.55, mouthY = cy + me.h * 0.1;
+    foods = foods.filter((f) => {
+      f.y += f.vy; f.rot += f.vr;
+      if (Math.abs(f.x - me.x) < half * 0.9 && f.y > headTop && f.y < mouthY) { eat(f); return false; }
+      return f.y < H + 50;
+    });
+  }
+
+  function drawEye(x, y, r, lx, ly) {
+    ctx.fillStyle = "#fff"; ctx.strokeStyle = "#222"; ctx.lineWidth = Math.max(2, r * 0.12);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+    const pr = r * 0.5, max = r - pr - 2;
+    ctx.fillStyle = "#111";
+    ctx.beginPath(); ctx.arc(x + lx * max, y + ly * max, pr, 0, 7); ctx.fill();
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, W, H);
+    me.t += 1 / 60;
+
+    // blikajúce hviezdičky v pozadí
+    stars.forEach((st) => {
+      ctx.globalAlpha = 0.4 + Math.sin(me.t * 2 + st.p) * 0.3;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(st.x, st.y, st.r * 2, st.r * 2);
+    });
+    ctx.globalAlpha = 1;
+
+    // padajúce jedlo
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = '52px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",serif';
+    let near = null, nearD = Infinity;
+    const cy = centerY();
+    foods.forEach((f) => {
+      ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot);
+      ctx.fillText(f.e, 0, 0);
+      ctx.restore();
+      const d = Math.hypot(f.x - me.x, f.y - cy);
+      if (d < nearD) { nearD = d; near = f; }
+    });
+
+    // oči sledujú najbližšie jedlo, pusa sa otvára, keď sa blíži niečo dobré
+    const want = near ? { x: (near.x - me.x) / 120, y: (near.y - cy) / 120 } : { x: 0, y: -0.5 };
+    look.x += (clamp(want.x, -1, 1) - look.x) * 0.2;
+    look.y += (clamp(want.y, -1, 1) - look.y) * 0.2;
+    const open = near && !near.bad && near.y < cy && Math.abs(near.x - me.x) < me.w ? clamp(1 - (cy - near.y) / 260, 0, 1) : 0;
+
+    // mimozemšťan (pri náraze bliká)
+    if (!(inv > 0 && Math.floor(inv * 10) % 2 === 0)) {
+      const b = belly();
+      const sq = chomp > 0 ? 1 - Math.sin(chomp * Math.PI) * 0.14 : 1 + Math.sin(me.t * 3) * 0.03;
+      ctx.save();
+      ctx.translate(me.x + Math.sin(me.t * 60) * me.shake * 10, H - 18);
+      ctx.rotate(clamp(me.vx * 0.012, -0.25, 0.25));
+      ctx.scale(b * (2 - sq), sq);
+      ctx.translate(0, -me.h / 2);
+      ctx.drawImage(creature.img, -me.w / 2, -me.h / 2, me.w, me.h);
+
+      // pusa
+      const mw = me.w * 0.24, mh = me.w * 0.2 * (chomp > 0 ? 0 : open);   // pri chrumkaní je pusa zavretá
+      if (mh > 3) {
+        ctx.fillStyle = "#3a0b2e"; ctx.strokeStyle = "#222"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(0, me.h * 0.04, mw / 2, mh / 2, 0, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#ff7bab";
+        ctx.beginPath(); ctx.ellipse(0, me.h * 0.04 + mh * 0.25, mw * 0.3, mh * 0.2, 0, 0, 7); ctx.fill();
+      }
+      // červené líčka po čili
+      if (hot > 0) {
+        ctx.fillStyle = `rgba(255,60,60,${Math.min(0.7, hot * 0.5)})`;
+        [-1, 1].forEach((sd) => { ctx.beginPath(); ctx.ellipse(sd * me.w * 0.25, -me.h * 0.05, me.w * 0.08, me.w * 0.05, 0, 0, 7); ctx.fill(); });
+      }
+      // oči
+      const er = clamp(Math.min(me.w, me.h) * 0.13, 8, 24);
+      [-1, 1].forEach((sd) => drawEye(sd * me.w * 0.17, -me.h * 0.22, er, look.x, look.y));
+      drawStickers(ctx, creature.stickers, me.w, me.h);
+      ctx.restore();
+    }
+
+    // čiastočky
+    parts = parts.filter((pt) => pt.life > 0);
+    parts.forEach((pt) => {
+      pt.x += pt.vx; pt.y += pt.vy; pt.vy += pt.g; pt.life -= 0.015;
+      ctx.globalAlpha = Math.max(0, pt.life);
+      if (pt.e) { ctx.font = `${pt.r}px serif`; ctx.fillText(pt.e, pt.x, pt.y); }
+      else { ctx.fillStyle = pt.c; ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, 7); ctx.fill(); }
+    });
+    ctx.globalAlpha = 1;
+
+    // texty
+    popups = popups.filter((pp) => pp.life > 0);
+    popups.forEach((pp) => {
+      pp.life -= 0.02; pp.y -= 1;
+      ctx.globalAlpha = Math.max(0, pp.life);
+      ctx.font = "bold 28px 'Comic Sans MS', 'Comic Neue', system-ui";
+      ctx.lineWidth = 5; ctx.strokeStyle = "#251660";
+      ctx.strokeText(pp.text, pp.x, pp.y);
+      ctx.fillStyle = pp.color;
+      ctx.fillText(pp.text, pp.x, pp.y);
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  function loop() {
+    if (running) update();
+    render();
+    raf = requestAnimationFrame(loop);
+  }
+
+  function endGame() {
+    running = false;
+    sfx.gameOver();
+    const fresh = bankStars(score);
+    $("#feed-go-unlock").textContent = fresh.length ? `🎁 Nová nálepka: ${fresh.map((st) => st.e).join(" ")}` : "";
+    const best = store.get("feedBest", 0);
+    if (score > best) store.set("feedBest", score);
+    $("#feed-go-title").textContent = score > best && score > 0 ? "Nový rekord! 🏆" : pick(["Bruško plné! 😵", "Fuj, už nevládzem! 🤢", "Uff, to bolo dobré! 😋"]);
+    $("#feed-go-score").textContent = score;
+    $("#feed-over").classList.add("show");
+  }
+
+  function start() {
+    $("#feed-start").classList.remove("show");
+    $("#feed-over").classList.remove("show");
+    reset();
+    running = true;
+  }
+
+  const setTarget = (e) => { targetX = e.clientX - canvas.getBoundingClientRect().left; };
+  canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); setTarget(e); });
+  canvas.addEventListener("pointermove", (e) => { if (e.buttons || e.pointerType === "mouse") setTarget(e); });
+  window.addEventListener("keydown", (e) => { keys[e.key] = true; });
+  window.addEventListener("keyup", (e) => { keys[e.key] = false; });
+  window.addEventListener("resize", () => { if (raf) resize(); });
+
+  $("#feed-btn-start").onclick = () => { sfx.unlock(); start(); };
+  $("#feed-btn-again").onclick = () => { sfx.unlock(); start(); };
+
+  return {
+    enter() {
+      running = false;
+      $("#feed-over").classList.remove("show");
+      $("#feed-start").classList.add("show");
+      reset();
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(loop);   // mimozemšťan dýcha aj za úvodnou tabuľkou
+    },
+    stop() {
+      if (running && score > 0) {
+        const fresh = bankStars(score);
+        if (fresh.length) toast(`🎁 Nová nálepka: ${fresh.map((st) => st.e).join(" ")}`);
+      }
+      running = false;
+      cancelAnimationFrame(raf);
+      raf = null;
+    },
+  };
+})();
+
+$("#btn-feed").onclick = () => { sfx.pop(); go("feed"); };
+
 
 /* ---------------- Štart ---------------- */
 showFact();

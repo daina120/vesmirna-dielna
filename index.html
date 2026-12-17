@@ -93,6 +93,7 @@
       <button class="big-btn purple small" id="btn-voice">🎤 Drž a hovor</button>
       <button class="big-btn pink small" id="btn-stickers">🎁 Nálepky</button>
       <button class="big-btn orange small" id="btn-play">🚀 Poďme lietať!</button>
+      <button class="big-btn green small" id="btn-feed">🍕 Nakŕm ma!</button>
     </div>
   </section>
 
@@ -118,6 +119,32 @@
         <h2>Pripravená? 🚀</h2>
         <p>Ťahaj prstom (alebo šípkami) hore a dole.<br>Zbieraj ⭐, vyhýbaj sa 🪨, a keď uvidíš kravu, chyť ju!</p>
         <button class="big-btn green" id="btn-start">Štart!</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- NAKŔM MIMOZEMŠŤANA -->
+  <section id="screen-feed" class="screen">
+    <header class="topbar game-bar">
+      <button class="icon-btn" data-go="alive" title="Späť">⬅️</button>
+      <div class="hud">⭐ <span id="feed-score">0</span></div>
+      <div class="hud" id="feed-hearts">❤️❤️❤️</div>
+    </header>
+    <canvas id="feed-canvas"></canvas>
+    <div class="overlay" id="feed-over">
+      <div class="overlay-card">
+        <h2 id="feed-go-title">Bruško plné! 😵</h2>
+        <p>Nazbierala si <b id="feed-go-score">0</b> ⭐</p>
+        <p class="go-unlock" id="feed-go-unlock"></p>
+        <button class="big-btn green" id="feed-btn-again">🔁 Ešte raz</button>
+        <button class="big-btn blue" data-go="alive">👽 Späť k mimozemšťanovi</button>
+      </div>
+    </div>
+    <div class="overlay" id="feed-start">
+      <div class="overlay-card">
+        <h2>Nakŕm ma! 🍕</h2>
+        <p>Ťahaj prstom (alebo šípkami) doľava a doprava<br>a chytaj jedlo rovno do pusy.<br>Pozor, ponožky a topánky sa nejedia! 🧦👟</p>
+        <button class="big-btn green" id="feed-btn-start">Štart!</button>
       </div>
     </div>
   </section>
