@@ -107,6 +107,8 @@ const sfx = (() => {
       tone({ type: "triangle", from: 1500, to: 600, dur: 0.4, vol: 0.12, delay: 0.5 });
     },
     boing: () => tone({ from: 150, to: 600, dur: 0.35, vol: 0.3 }),
+    jump: () => tone({ type: "triangle", from: 300, to: 900, dur: 0.18, vol: 0.2 }),
+    land: () => tone({ from: 520, to: 260, dur: 0.1, vol: 0.2 }),
     chomp() {
       tone({ type: "square", from: 320, to: 120, dur: 0.08, vol: 0.12 });
       noise({ dur: 0.08, vol: 0.35, freq: 1500, delay: 0.06 });
@@ -161,7 +163,7 @@ function showFact() {
 /* ---------------- Navigácia medzi obrazovkami ---------------- */
 let currentScreen = "home";
 function go(name) {
-  if ((name === "alive" || name === "game" || name === "feed") && !creature.img) name = "draw";
+  if ((name === "alive" || name === "game" || name === "feed" || name === "hop") && !creature.img) name = "draw";
   $$(".screen").forEach((s) => s.classList.remove("active"));
   $("#screen-" + name).classList.add("active");
   currentScreen = name;
@@ -171,6 +173,7 @@ function go(name) {
   if (name === "alive") alive.start(); else { alive.stop(); stickers.hide(); }
   if (name === "game") game.enter(); else game.stop();
   if (name === "feed") feed.enter(); else feed.stop();
+  if (name === "hop") hop.enter(); else hop.stop();
 }
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-go]");
@@ -1722,6 +1725,329 @@ const feed = (() => {
 })();
 
 $("#btn-feed").onclick = () => { sfx.pop(); go("feed"); };
+
+/* =========================================================
+   6) SKÁKANIE PO PLANÉTACH — ťuk = skok, planéta ťa pritiahne
+   ========================================================= */
+const hop = (() => {
+  const canvas = $("#hop-canvas");
+  const ctx = canvas.getContext("2d");
+  const SPEED = 430;        // rýchlosť skoku (px/s)
+  const PULL = 95;          // dosah gravitácie planéty nad jej povrchom
+  let W = 0, H = 0, raf = null, running = false, lastT = 0;
+  let planets, stars, parts, popups, bg, me, camY, score, lives, lastSafe, inv, mine;
+  const imgCache = new Map();
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  /** Jej nakreslené planéty (z kreslenia "Do vesmíru"). */
+  function myPlanets() {
+    return getSpace().filter((t) => t.kind === "planet").map((t) => {
+      if (!imgCache.has(t.id)) { const i = new Image(); i.src = t.img; imgCache.set(t.id, i); }
+      return imgCache.get(t.id);
+    });
+  }
+
+  function addPlanet() {
+    const prev = planets[planets.length - 1];
+    const lvl = planets.length;
+    const p = {
+      r: prev ? clamp(rand(44, 70) - lvl * 0.5, 34, 70) : 62,
+      spin: (prev ? rand(0.7, 1.1) + Math.min(lvl * 0.025, 0.8) : 0.7) * (Math.random() < 0.5 ? -1 : 1),
+      rot: 0, hue: rand(0, 360), visited: !prev,
+      img: mine.length && Math.random() < 0.55 ? pick(mine) : null,
+    };
+    p.x = prev ? clamp(prev.x + rand(-0.38, 0.38) * W, 70, W - 70) : W / 2;
+    p.y = prev ? prev.y - rand(190, 250) - Math.min(lvl * 2, 50) : 0;
+    planets.push(p);
+    if (prev && Math.random() < 0.85) stars.push({ x: (prev.x + p.x) / 2 + rand(-30, 30), y: (prev.y + p.y) / 2, t: rand(0, 6) });
+  }
+
+  function reset() {
+    resize();
+    mine = myPlanets();
+    planets = []; stars = []; parts = []; popups = [];
+    for (let i = 0; i < 8; i++) addPlanet();
+    const img = creature.img;
+    const k = clamp(Math.min(W, H) * 0.1, 50, 80) / Math.max(img.width, img.height);
+    me = { on: 0, from: 0, a: -Math.PI / 2, x: 0, y: 0, vx: 0, vy: 0, fly: 0, w: img.width * k, h: img.height * k, squash: 0 };
+    camY = planets[0].y - H * 0.68;
+    bg = Array.from({ length: 90 }, () => ({ x: rand(0, W), y: rand(0, H), z: rand(0.15, 0.6), r: rand(0.6, 2) }));
+    score = 0; lives = 3; lastSafe = 0; inv = 0;
+    place();
+    updateHud();
+  }
+
+  function updateHud() {
+    $("#hop-score").textContent = score;
+    $("#hop-hearts").textContent = "❤️".repeat(lives) + "🖤".repeat(3 - lives);
+  }
+
+  function popup(text, x, y, color = "#ffe27a") { popups.push({ text, x, y, life: 1, color }); }
+
+  /** Postaví mimozemšťana na povrch planéty, na ktorej stojí. */
+  function place() {
+    const p = planets[me.on];
+    const d = p.r + me.h * 0.42;
+    me.x = p.x + Math.cos(me.a) * d;
+    me.y = p.y + Math.sin(me.a) * d;
+  }
+
+  function jump() {
+    if (!running || me.on < 0) return;
+    me.vx = Math.cos(me.a) * SPEED;
+    me.vy = Math.sin(me.a) * SPEED;
+    me.from = me.on; me.on = -1; me.fly = 0;
+    sfx.jump();
+  }
+
+  function land(i) {
+    const p = planets[i];
+    me.on = i; me.a = Math.atan2(me.y - p.y, me.x - p.x); me.squash = 1;
+    place();
+    sfx.land();
+    for (let k = 0; k < 10; k++) parts.push({ x: me.x, y: me.y, vx: rand(-80, 80), vy: rand(-80, 80), r: rand(2, 4), c: "#fff", life: 1 });
+    if (!p.visited) {
+      p.visited = true;
+      score++;
+      lastSafe = i;
+      const n = planets.filter((q) => q.visited).length - 1;
+      popup(n % 5 === 0 ? `+1 Super! 🎉` : pick(["+1 Hop!", "+1 Bum!", "+1 Juchú!"]), me.x, me.y - 40);
+      updateHud();
+    } else if (i > lastSafe) lastSafe = i;
+  }
+
+  function miss() {
+    if (inv > 0) return;
+    lives--; inv = 1.2;
+    sfx.boing();
+    updateHud();
+    if (lives <= 0) { endGame(); return; }
+    me.on = lastSafe; me.a = -Math.PI / 2; me.squash = 1;
+    place();
+    popup(pick(["Joj! 🌀", "Hups!", "Ešte raz!"]), me.x, me.y - 50, "#ff7b9c");
+  }
+
+  function update(dt) {
+    planets.forEach((p) => (p.rot += p.spin * dt));
+    if (inv > 0) inv -= dt;
+    if (me.squash > 0) me.squash = Math.max(0, me.squash - dt * 4);
+
+    if (me.on >= 0) {
+      me.a += planets[me.on].spin * dt;   // planéta ho nesie dookola
+      place();
+    } else {
+      me.fly += dt;
+      // gravitácia: planéta v dosahu ho jemne pritiahne (odpúšťa nepresné skoky)
+      planets.forEach((p, i) => {
+        if (me.on >= 0 || (i === me.from && me.fly < 0.3)) return;
+        const dx = p.x - me.x, dy = p.y - me.y, d = Math.hypot(dx, dy);
+        if (d < p.r + PULL) {
+          const f = (1 - (d - p.r) / PULL) * 1400 * dt;
+          me.vx += (dx / d) * f; me.vy += (dy / d) * f;
+        }
+        if (d < p.r + me.h * 0.42 && !(i === me.from && me.fly < 0.3)) land(i);
+      });
+      if (me.on < 0) {
+        me.x += me.vx * dt; me.y += me.vy * dt;
+        if (Math.random() < 0.6) parts.push({ x: me.x, y: me.y, vx: rand(-20, 20), vy: rand(-20, 20), r: rand(2, 5), c: `hsl(${rand(180, 320)},90%,70%)`, life: 0.8 });
+        const sy = me.y - camY;
+        if (me.fly > 2 || me.x < -80 || me.x > W + 80 || sy > H + 80 || sy < -200) miss();
+      }
+    }
+
+    // hviezdy
+    stars = stars.filter((st) => {
+      if (Math.hypot(st.x - me.x, st.y - me.y) < 38) {
+        score++; sfx.star(); popup("+1 ⭐", st.x, st.y - 20);
+        for (let k = 0; k < 12; k++) parts.push({ x: st.x, y: st.y, vx: rand(-120, 120), vy: rand(-120, 120), r: rand(2, 4), c: "#ffe27a", life: 1 });
+        updateHud();
+        return false;
+      }
+      return true;
+    });
+
+    // vždy pripravené planéty vyššie hore
+    while (planets[planets.length - 1].y > camY - H) addPlanet();
+
+    // kamera ide za mimozemšťanom hore
+    const target = planets[me.on >= 0 ? me.on : lastSafe].y - H * 0.68;
+    camY += (target - camY) * Math.min(1, dt * 2.5);
+  }
+
+  function drawPlanet(p, sy) {
+    if (p.img && p.img.complete && p.img.naturalWidth) {
+      const k = (2.3 * p.r) / Math.max(p.img.naturalWidth, p.img.naturalHeight);
+      ctx.save(); ctx.translate(p.x, sy); ctx.rotate(p.rot);
+      ctx.drawImage(p.img, (-p.img.naturalWidth * k) / 2, (-p.img.naturalHeight * k) / 2, p.img.naturalWidth * k, p.img.naturalHeight * k);
+      ctx.restore();
+      return;
+    }
+    const g = ctx.createRadialGradient(p.x - p.r * 0.4, sy - p.r * 0.4, p.r * 0.1, p.x, sy, p.r);
+    g.addColorStop(0, `hsl(${p.hue},80%,72%)`);
+    g.addColorStop(1, `hsl(${p.hue},60%,38%)`);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(p.x, sy, p.r, 0, 7); ctx.fill();
+    // krátery sa točia s planétou, aby bolo vidieť, kam sa krúti
+    ctx.fillStyle = `hsla(${p.hue},50%,25%,.45)`;
+    [[0.5, 0.25], [0.3, 2.2], [0.6, 4], [0.2, 5.2]].forEach(([dist, ang], i) => {
+      const a = p.rot + ang;
+      ctx.beginPath(); ctx.arc(p.x + Math.cos(a) * p.r * dist, sy + Math.sin(a) * p.r * dist, p.r * (0.18 - i * 0.025), 0, 7); ctx.fill();
+    });
+  }
+
+  function render(dt) {
+    ctx.clearRect(0, 0, W, H);
+    bg.forEach((b) => {
+      const y = (((b.y - camY * b.z) % H) + H) % H;
+      ctx.globalAlpha = b.z + 0.3;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(b.x, y, b.r * 2, b.r * 2);
+    });
+    ctx.globalAlpha = 1;
+
+    planets.forEach((p) => {
+      const sy = p.y - camY;
+      if (sy < -p.r * 2 - 20 || sy > H + p.r * 2 + 20) return;
+      // jemná žiara = dosah gravitácie
+      ctx.fillStyle = "rgba(160,200,255,.07)";
+      ctx.beginPath(); ctx.arc(p.x, sy, p.r + PULL * 0.6, 0, 7); ctx.fill();
+      drawPlanet(p, sy);
+    });
+
+    stars.forEach((st) => {
+      st.t += dt * 3;
+      const sy = st.y - camY;
+      if (sy < -30 || sy > H + 30) return;
+      ctx.save(); ctx.translate(st.x, sy); ctx.rotate(Math.sin(st.t) * 0.3);
+      ctx.fillStyle = "#ffe27a";
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (Math.PI / 5) * i - Math.PI / 2, rr = i % 2 ? 7 : 16;
+        ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    });
+
+    const mx = me.x, my = me.y - camY;
+    // bodky = kam skočí
+    if (me.on >= 0 && running) {
+      ctx.fillStyle = "rgba(255,255,255,.75)";
+      for (let i = 1; i <= 6; i++) {
+        const d = me.h * 0.4 + i * 22;
+        ctx.beginPath(); ctx.arc(mx + Math.cos(me.a) * d, my + Math.sin(me.a) * d, 4 - i * 0.4, 0, 7); ctx.fill();
+      }
+    }
+
+    // čiastočky
+    parts = parts.filter((pt) => pt.life > 0);
+    parts.forEach((pt) => {
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt * 1.6;
+      ctx.globalAlpha = Math.max(0, pt.life);
+      ctx.fillStyle = pt.c;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y - camY, pt.r, 0, 7); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    // mimozemšťan: nohy vždy k planéte, v lete hlavou dopredu
+    if (!(inv > 0 && Math.floor(inv * 10) % 2 === 0)) {
+      const rot = (me.on >= 0 ? me.a : Math.atan2(me.vy, me.vx)) + Math.PI / 2;
+      const sq = 1 - Math.sin(me.squash * Math.PI) * 0.25;
+      ctx.save();
+      ctx.translate(mx, my); ctx.rotate(rot); ctx.scale(2 - sq, sq);
+      ctx.drawImage(creature.img, -me.w / 2, -me.h / 2, me.w, me.h);
+      const er = clamp(Math.min(me.w, me.h) * 0.13, 5, 12);
+      [-1, 1].forEach((sd) => {
+        const ex = sd * me.w * 0.17, ey = -me.h * 0.22;
+        ctx.fillStyle = "#fff"; ctx.strokeStyle = "#222"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(ex, ey, er, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#111";
+        ctx.beginPath(); ctx.arc(ex, ey - er * 0.35, er * 0.5, 0, 7); ctx.fill();
+      });
+      drawStickers(ctx, creature.stickers, me.w, me.h);
+      ctx.restore();
+    }
+
+    // texty
+    popups = popups.filter((pp) => pp.life > 0);
+    popups.forEach((pp) => {
+      pp.life -= dt * 1.2; pp.y -= 60 * dt;
+      ctx.globalAlpha = Math.max(0, pp.life);
+      ctx.font = "bold 28px 'Comic Sans MS', 'Comic Neue', system-ui";
+      ctx.textAlign = "center";
+      ctx.lineWidth = 5; ctx.strokeStyle = "#251660";
+      ctx.strokeText(pp.text, pp.x, pp.y - camY);
+      ctx.fillStyle = pp.color;
+      ctx.fillText(pp.text, pp.x, pp.y - camY);
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  function loop(t) {
+    const dt = Math.min(1 / 30, (t - (lastT || t)) / 1000) || 1 / 60;
+    lastT = t;
+    if (running) update(dt);
+    render(dt);
+    raf = requestAnimationFrame(loop);
+  }
+
+  function endGame() {
+    running = false;
+    sfx.gameOver();
+    const fresh = bankStars(score);
+    $("#hop-go-unlock").textContent = fresh.length ? `🎁 Nová nálepka: ${fresh.map((st) => st.e).join(" ")}` : "";
+    const best = store.get("hopBest", 0);
+    if (score > best) store.set("hopBest", score);
+    $("#hop-go-title").textContent = score > best && score > 0 ? "Nový rekord! 🏆" : pick(["Joj! 🌀", "Skoro! 🪐", "Hups, vesmír je veľký! 🌌"]);
+    $("#hop-go-score").textContent = score;
+    $("#hop-over").classList.add("show");
+  }
+
+  function start() {
+    $("#hop-start").classList.remove("show");
+    $("#hop-over").classList.remove("show");
+    reset();
+    running = true;
+  }
+
+  canvas.addEventListener("pointerdown", (e) => { e.preventDefault(); sfx.unlock(); jump(); });
+  window.addEventListener("keydown", (e) => {
+    if (currentScreen === "hop" && (e.key === " " || e.key === "ArrowUp")) { e.preventDefault(); jump(); }
+  });
+  window.addEventListener("resize", () => { if (raf) resize(); });
+  $("#hop-btn-start").onclick = () => { sfx.unlock(); start(); };
+  $("#hop-btn-again").onclick = () => { sfx.unlock(); start(); };
+
+  return {
+    enter() {
+      running = false;
+      $("#hop-over").classList.remove("show");
+      $("#hop-start").classList.add("show");
+      reset();
+      lastT = 0;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(loop);
+    },
+    stop() {
+      if (running && score > 0) {
+        const fresh = bankStars(score);
+        if (fresh.length) toast(`🎁 Nová nálepka: ${fresh.map((st) => st.e).join(" ")}`);
+      }
+      running = false;
+      cancelAnimationFrame(raf);
+      raf = null;
+    },
+  };
+})();
+
+$("#btn-hop").onclick = () => { sfx.pop(); go("hop"); };
+
 
 
 /* ---------------- Štart ---------------- */

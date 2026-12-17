@@ -111,6 +111,7 @@
       <button class="big-btn pink small" id="btn-stickers">🎁 Nálepky</button>
       <button class="big-btn orange small" id="btn-play">🚀 Poďme lietať!</button>
       <button class="big-btn green small" id="btn-feed">🍕 Nakŕm ma!</button>
+      <button class="big-btn blue small" id="btn-hop">🪐 Skáč!</button>
     </div>
   </section>
 
@@ -162,6 +163,32 @@
         <h2>Nakŕm ma! 🍕</h2>
         <p>Ťahaj prstom (alebo šípkami) doľava a doprava<br>a chytaj jedlo rovno do pusy.<br>Pozor, ponožky a topánky sa nejedia! 🧦👟</p>
         <button class="big-btn green" id="feed-btn-start">Štart!</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SKÁKANIE PO PLANÉTACH -->
+  <section id="screen-hop" class="screen">
+    <header class="topbar game-bar">
+      <button class="icon-btn" data-go="alive" title="Späť">⬅️</button>
+      <div class="hud">⭐ <span id="hop-score">0</span></div>
+      <div class="hud" id="hop-hearts">❤️❤️❤️</div>
+    </header>
+    <canvas id="hop-canvas"></canvas>
+    <div class="overlay" id="hop-over">
+      <div class="overlay-card">
+        <h2 id="hop-go-title">Joj! 🌀</h2>
+        <p>Nazbierala si <b id="hop-go-score">0</b> ⭐</p>
+        <p class="go-unlock" id="hop-go-unlock"></p>
+        <button class="big-btn green" id="hop-btn-again">🔁 Ešte raz</button>
+        <button class="big-btn blue" data-go="alive">👽 Späť k mimozemšťanovi</button>
+      </div>
+    </div>
+    <div class="overlay" id="hop-start">
+      <div class="overlay-card">
+        <h2>Skáč po planétach! 🪐</h2>
+        <p>Planéty sa točia a mimozemšťan s nimi.<br>Ťukni a skočí tam, kam ukazujú bodky.<br>Doskáč čo najvyššie a zbieraj ⭐!</p>
+        <button class="big-btn green" id="hop-btn-start">Štart!</button>
       </div>
     </div>
   </section>

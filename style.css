@@ -230,10 +230,10 @@ button { font-family: inherit; cursor: pointer; border: none; color: inherit; }
 .go-unlock:empty { display: none; }
 
 /* ---------- Hra ---------- */
-#screen-game, #screen-feed { padding: 0; }
+#screen-game, #screen-feed, #screen-hop { padding: 0; }
 .game-bar { position: absolute; top: 0; left: 0; padding: 10px; z-index: 2; }
 .hud { font-size: 1.6rem; font-weight: bold; background: rgba(0,0,0,.3); padding: 6px 16px; border-radius: 999px; }
-#game-canvas, #feed-canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+#game-canvas, #feed-canvas, #hop-canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 .overlay {
   position: absolute; inset: 0;
   display: none; align-items: center; justify-content: center;
