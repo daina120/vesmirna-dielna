@@ -1114,6 +1114,9 @@ const game = (() => {
   let running = false;
   let player, items, bgStars, planets, popups, score, lives, speed, spawnT, cowT, inv, targetY, keys;
   let myPlanets = [], myRockets = [], rockets = [], rocketT = 0;
+  // TURBO: chytená raketa ponesie mimozemšťana pár sekúnd
+  const TURBO_TIME = 5;
+  let turbo = 0, ride = null, flyOff = null;
   const thingImgs = new Map();   // načítané obrázky jej planét a rakiet
 
   function myThings(kind) {
@@ -1143,7 +1146,8 @@ const game = (() => {
     bgStars = Array.from({ length: 120 }, () => ({ x: rand(0, W), y: rand(0, H), z: rand(0.2, 1) }));
     myPlanets = myThings("planet");
     myRockets = myThings("rocket");
-    rockets = []; rocketT = rand(3, 6);
+    rockets = []; rocketT = rand(6, 9);
+    turbo = 0; ride = null; flyOff = null;
     // jej vlastná planéta je vidieť hneď od začiatku
     planets = Array.from({ length: 3 }, (_, i) => newPlanet(W * (0.3 + i * 0.4), i === 1));
     updateHud();
@@ -1166,6 +1170,16 @@ const game = (() => {
     const w = img.naturalWidth * k, h = img.naturalHeight * k;
     ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
     ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+
+  /** Raketa: jej kresba, alebo 🚀 otočená tak, aby mierila doprava. */
+  function drawRide(img, x, y, r) {
+    if (img) { drawFit(img, x, y, r); return; }
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4);
+    ctx.font = `${Math.round(r * 1.6)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",serif`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("🚀", 0, 0);
     ctx.restore();
   }
 
@@ -1233,17 +1247,18 @@ const game = (() => {
       cowT = rand(12, 20);
     }
     if (inv > 0) inv -= 1 / 60;
+    const spd = turbo > 0 ? speed * 1.8 : speed;
 
     // --- pozadie
     ctx.clearRect(0, 0, W, H);
     bgStars.forEach((s) => {
-      s.x -= speed * s.z * 0.4;
+      s.x -= spd * s.z * 0.4;
       if (s.x < 0) { s.x = W; s.y = rand(0, H); }
       ctx.fillStyle = `rgba(255,255,255,${s.z})`;
       ctx.fillRect(s.x, s.y, s.z * 2.5, s.z * 2.5);
     });
     planets.forEach((p, i) => {
-      p.x -= speed * 0.15;
+      p.x -= spd * 0.15;
       if (p.x < -p.r * 2) planets[i] = newPlanet();
       if (p.img) {   // jej nakreslená planéta
         p.rot += p.vr;
@@ -1266,35 +1281,61 @@ const game = (() => {
       ctx.globalAlpha = 1;
     });
 
-    // --- jej rakety preletia okolo (len na ozdobu, nedá sa do nich naraziť)
-    if (myRockets.length) {
+    // --- raketa na chytenie (jej nakreslená, inak 🚀) -> TURBO
+    const px0 = player.x, py0 = player.y;
+    if (turbo <= 0 && !rockets.length) {
       rocketT -= 1 / 60;
       if (rocketT <= 0) {
-        const r = clamp(Math.min(W, H) * 0.1, 40, 80);
-        rockets.push({ img: pick(myRockets), x: -r * 2, y: rand(H * 0.15, H * 0.85), r, t: 0, v: rand(2.5, 4) });
-        rocketT = rand(7, 13);
-        popup("Fíííí! 🚀", W * 0.15, rockets[rockets.length - 1].y - r, "#4fc3ff");
+        const r = clamp(Math.min(W, H) * 0.09, 38, 70);
+        rockets.push({ img: myRockets.length ? pick(myRockets) : null, x: W + r * 2, y: rand(H * 0.2, H * 0.8), r, t: 0 });
+        rocketT = rand(14, 20);
+        popup("Chyť raketu! 🚀", W * 0.6, 90, "#4fc3ff");
       }
-      rockets = rockets.filter((rk) => {
-        rk.t += 1 / 60;
-        rk.x += rk.v + speed * 0.3;
-        const y = rk.y + Math.sin(rk.t * 3) * 8;
-        // plamienok vzadu
-        ctx.fillStyle = `hsl(${20 + Math.sin(rk.t * 20) * 20},100%,60%)`;
-        ctx.beginPath();
-        ctx.moveTo(rk.x - rk.r * 0.8, y - 8);
-        ctx.lineTo(rk.x - rk.r * 0.8 - rand(15, 35), y);
-        ctx.lineTo(rk.x - rk.r * 0.8, y + 8);
-        ctx.fill();
-        drawFit(rk.img, rk.x, y, rk.r);
-        return rk.x < W + rk.r * 2;
-      });
+    }
+    rockets = rockets.filter((rk) => {
+      rk.t += 1 / 60;
+      rk.x -= spd * 0.55;
+      const y = rk.y + Math.sin(rk.t * 2.5) * 30;
+      // žiara, aby bolo jasné, že je to niečo extra
+      ctx.fillStyle = `rgba(79,195,255,${0.25 + Math.sin(rk.t * 8) * 0.12})`;
+      ctx.beginPath(); ctx.arc(rk.x, y, rk.r * 1.25, 0, 7); ctx.fill();
+      drawRide(rk.img, rk.x, y, rk.r);
+      if (Math.hypot(rk.x - px0, y - py0) < rk.r + Math.min(player.w, player.h) * 0.45) {
+        turbo = TURBO_TIME; ride = rk;
+        sfx.spin(); sfx.star();
+        popup("TURBO! 🚀", px0 + 60, py0 - 60, "#4fc3ff");
+        return false;
+      }
+      return rk.x > -rk.r * 3;
+    });
+    if (turbo > 0) {
+      turbo -= 1 / 60;
+      // rýchlostné čiary
+      ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 2;
+      for (let i = 0; i < 7; i++) {
+        const y = rand(0, H), x = rand(0, W);
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - rand(40, 120), y); ctx.stroke();
+      }
+      if (turbo <= 0) {
+        flyOff = { img: ride.img, x: player.x, y: player.y + player.h * 0.35, r: ride.r };
+        ride = null;
+        popup("Turbo končí! 👋", player.x + 40, player.y - 60, "#4fc3ff");
+        sfx.deflate();
+      }
+    }
+    if (flyOff) {   // raketa po turbe odletí preč
+      flyOff.x += 14; flyOff.y -= 3;
+      drawRide(flyOff.img, flyOff.x, flyOff.y, flyOff.r);
+      if (flyOff.x > W + 200) flyOff = null;
     }
 
     // --- predmety
     const px = player.x, py = player.y, pr = Math.min(player.w, player.h) * 0.4;
     items = items.filter((it) => {
-      it.x -= speed * (it.type === "cow" ? 0.7 : 1);
+      it.x -= spd * (it.type === "cow" ? 0.7 : 1);
+      if (turbo > 0 && it.type === "star" && Math.hypot(it.x - player.x, it.y - player.y) < 260) {
+        it.x += (player.x - it.x) * 0.12; it.y += (player.y - it.y) * 0.12;   // magnet
+      }
       if (it.vy) it.y += it.vy;
       if (it.vr) it.rot += it.vr;
       if (it.type === "star") it.rot += 0.05;
@@ -1313,11 +1354,17 @@ const game = (() => {
       const hit = Math.hypot(it.x - px, it.y - py) < it.r + pr;
       if (hit) {
         if (it.type === "star") {
-          score++; sfx.star(); popup("+1", it.x, it.y);
+          const pts = turbo > 0 ? 2 : 1;
+          score += pts; sfx.star(); popup(`+${pts}`, it.x, it.y);
           updateHud(); return false;
         }
         if (it.type === "cow") {
-          score += 5; sfx.moo(); popup("+5 MÚÚÚ! 🐄", it.x, it.y, "#ff9ee0");
+          const pts = turbo > 0 ? 10 : 5;
+          score += pts; sfx.moo(); popup(`+${pts} MÚÚÚ! 🐄`, it.x, it.y, "#ff9ee0");
+          updateHud(); return false;
+        }
+        if (it.type === "rock" && turbo > 0) {   // v rakete asteroid rozbije
+          score++; sfx.boing(); popup("+1 BUM! 💥", it.x, it.y, "#ffa94d");
           updateHud(); return false;
         }
         if (it.type === "rock" && inv <= 0) {
@@ -1335,13 +1382,25 @@ const game = (() => {
     // --- hráč (vlastná kresba!)
     const blinkOff = inv > 0 && Math.floor(inv * 10) % 2 === 0;
     if (!blinkOff) {
-      // plamienok z rakety
-      ctx.fillStyle = `hsl(${30 + Math.sin(player.wob * 3) * 20},100%,60%)`;
-      ctx.beginPath();
-      ctx.moveTo(px - player.w / 2, py - 10);
-      ctx.lineTo(px - player.w / 2 - rand(20, 40), py);
-      ctx.lineTo(px - player.w / 2, py + 10);
-      ctx.fill();
+      if (ride) {
+        // veľký plameň a raketa pod mimozemšťanom
+        const ry = py + player.h * 0.35, rr = Math.max(player.w, player.h) * 0.7;
+        ctx.fillStyle = `hsl(${20 + Math.sin(player.wob * 4) * 25},100%,60%)`;
+        ctx.beginPath();
+        ctx.moveTo(px - rr * 0.8, ry - 14);
+        ctx.lineTo(px - rr * 0.8 - rand(50, 90), ry);
+        ctx.lineTo(px - rr * 0.8, ry + 14);
+        ctx.fill();
+        drawRide(ride.img, px, ry, rr);
+      } else {
+        // plamienok z rakety
+        ctx.fillStyle = `hsl(${30 + Math.sin(player.wob * 3) * 20},100%,60%)`;
+        ctx.beginPath();
+        ctx.moveTo(px - player.w / 2, py - 10);
+        ctx.lineTo(px - player.w / 2 - rand(20, 40), py);
+        ctx.lineTo(px - player.w / 2, py + 10);
+        ctx.fill();
+      }
       ctx.save();
       ctx.translate(px, py);
       ctx.rotate(clamp(player.vy * 0.03, -0.5, 0.5));
@@ -1362,6 +1421,17 @@ const game = (() => {
       });
       drawStickers(ctx, creature.stickers, player.w, player.h);
       ctx.restore();
+    }
+
+    // --- ukazovateľ turba
+    if (turbo > 0) {
+      const bw = Math.min(260, W * 0.4), bx = (W - bw) / 2, by = 64;
+      ctx.fillStyle = "rgba(0,0,0,.35)";
+      roundRect(ctx, bx - 4, by - 4, bw + 8, 22, 11); ctx.fill();
+      ctx.fillStyle = "#4fc3ff";
+      roundRect(ctx, bx, by, Math.max(14, (bw * turbo) / TURBO_TIME), 14, 7); ctx.fill();
+      ctx.font = "bold 18px system-ui"; ctx.textAlign = "center"; ctx.fillStyle = "#fff";
+      ctx.fillText("🚀 TURBO", W / 2, by + 40);
     }
 
     // --- texty
