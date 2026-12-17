@@ -45,7 +45,7 @@ potrebuje `https`. Na nasadenie stačí napr. GitHub Pages alebo Netlify (zadarm
 | 🪐 Moja galaxia | uložené výtvory s menami, dajú sa znova otvoriť |
 | 🪐 Vlastné planéty a rakety | tlačidlo „Do vesmíru“ pri kreslení: planéty sa potom pomaly otáčajú v pozadí hry, rakety prilietajú ako turbo v hre „Poďme lietať!“; dajú sa pozrieť a zmazať v galaxii |
 | 🎁 Nálepky | 14 nálepiek (mašľa, okuliare, korunka…) sa odomykajú za hviezdy z hry; ťahať prstom, ťuknutím zmeniť veľkosť, vytiahnuť ďaleko = odlepiť; lepia sa aj v hre a v galaxii |
-| 🛰️ Správa dňa | každý deň iná zaujímavosť o vesmíre |
+| 🛰️ Správa dňa | každý deň iná zaujímavosť o vesmíre (112 v `FACTS`, opakujú sa asi po 4 mesiacoch) a v `DATED_FACTS` výročia na konkrétne dni (Gagarin, Mesiac, Ivan Bella…) |
 
 ## Štruktúra kódu (`app.js`)
 
