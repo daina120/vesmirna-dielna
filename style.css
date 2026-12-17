@@ -168,6 +168,8 @@ button { font-family: inherit; cursor: pointer; border: none; color: inherit; }
 
 .topbar-actions { display: flex; gap: 8px; }
 #screen-draw { position: fixed; }
+#screen-home .overlay { position: fixed; }
+#modes .tool.active { background: var(--pink); outline-color: #fff; }
 .kind-buttons { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
 .link-btn { background: none; font-size: 1.1rem; text-decoration: underline; opacity: .85; padding: 6px; }
 @media (max-width: 760px) { #screen-draw .topbar h2 { display: none; } }

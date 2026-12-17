@@ -17,7 +17,7 @@
     <h1 class="logo">🚀 Vesmírna dielňa</h1>
     <p class="subtitle">Nakresli si mimozemšťana a uvidíš, čo sa stane!</p>
     <div class="home-buttons">
-      <button class="big-btn pink" data-go="draw">🎨 Kresliť</button>
+      <button class="big-btn pink" id="btn-draw-menu">🎨 Kresliť</button>
       <button class="big-btn blue" data-go="galaxy">🪐 Moja galaxia</button>
     </div>
     <div class="fact-card">
@@ -26,6 +26,17 @@
     </div>
     <div class="star-counter">⭐ <span id="total-stars">0</span> hviezd spolu</div>
     <div class="next-sticker" id="next-sticker"></div>
+    <div class="overlay" id="draw-menu">
+      <div class="overlay-card">
+        <h2>Čo nakreslíš? ✨</h2>
+        <div class="kind-buttons">
+          <button class="big-btn green" data-draw="alien">👽 Mimozemšťana</button>
+          <button class="big-btn blue" data-draw="planet">🪐 Planétu</button>
+          <button class="big-btn orange" data-draw="rocket">🚀 Raketu</button>
+        </div>
+        <button class="link-btn" id="draw-menu-cancel">Zatiaľ nič</button>
+      </div>
+    </div>
   </section>
 
   <!-- KRESLENIE -->
@@ -35,14 +46,19 @@
         <button class="icon-btn" data-go="home" title="Domov">🏠</button>
         <button class="icon-btn" id="btn-back-alive" title="Späť k mimozemšťanovi" hidden>👽</button>
       </div>
-      <h2>Čo nakreslíš? 👽🪐🚀</h2>
+      <h2 id="draw-title">Nakresli mimozemšťana 👽</h2>
       <div class="topbar-actions">
-        <button class="big-btn blue small" id="btn-to-space">🪐 Do vesmíru</button>
+        <button class="big-btn blue small" id="btn-to-space" hidden>🪐 Do vesmíru!</button>
         <button class="big-btn green small" id="btn-bring-alive">✨ Oživ ho!</button>
       </div>
     </header>
     <div class="draw-layout">
       <div class="tools">
+        <div class="tool-group" id="modes">
+          <button class="tool active" data-mode="alien" title="Mimozemšťan">👽</button>
+          <button class="tool" data-mode="planet" title="Planéta">🪐</button>
+          <button class="tool" data-mode="rocket" title="Raketa">🚀</button>
+        </div>
         <div class="tool-group" id="brushes">
           <button class="tool active" data-brush="normal" title="Štetec">🖌️</button>
           <button class="tool" data-brush="rainbow" title="Dúha">🌈</button>
@@ -64,17 +80,6 @@
       </div>
       <div class="palette" id="palette"></div>
     </div>
-    <div class="overlay" id="space-kind">
-      <div class="overlay-card">
-        <h2>Čo si nakreslila? ✨</h2>
-        <p>Pošleme to do vesmíru a uvidíš to v hre!</p>
-        <div class="kind-buttons">
-          <button class="big-btn blue" data-kind="planet">🪐 Planétu</button>
-          <button class="big-btn orange" data-kind="rocket">🚀 Raketu</button>
-        </div>
-        <button class="link-btn" id="kind-cancel">Ešte kreslím ✏️</button>
-      </div>
-    </div>
     <div class="overlay" id="space-done">
       <div class="overlay-card">
         <h2 id="space-done-title">Planéta letí do vesmíru! 🪐</h2>
@@ -89,7 +94,7 @@
   <!-- OŽIVENÝ MIMOZEMŠŤAN -->
   <section id="screen-alive" class="screen">
     <header class="topbar">
-      <button class="icon-btn" data-go="draw" title="Späť ku kresleniu">🎨</button>
+      <button class="icon-btn" id="btn-edit-alien" title="Prekresliť mimozemšťana">🎨</button>
       <input id="creature-name" maxlength="20" placeholder="Ako sa volá?" />
       <button class="icon-btn" id="btn-save" title="Uložiť do galaxie">💾</button>
     </header>

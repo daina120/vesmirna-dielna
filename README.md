@@ -35,7 +35,7 @@ potrebuje `https`. Na nasadenie stačí napr. GitHub Pages alebo Netlify (zadarm
 
 | Časť | Čo robí |
 |---|---|
-| 🎨 Kreslenie | štetec, 🌈 dúhový štetec, ✨ trblietky, guma, 3 hrúbky, 12 farieb, späť |
+| 🎨 Kreslenie | najprv výber 👽 mimozemšťan / 🪐 planéta / 🚀 raketa, každý má vlastný papier (nedajú sa pomiešať); štetec, 🌈 dúhový štetec, ✨ trblietky, guma, 3 hrúbky, 12 farieb, späť |
 | ✨ Oživenie | kresba sa vystrihne, „dýcha“, dostane googly oči, ktoré sledujú prst a žmurkajú |
 | 👆 Reakcie na ťuknutie | kýchnutie, dúhové grgnutie, nafúknutie a vyfučanie, chichot, otočka |
 | 🎤 Mimozemský hlas | drž tlačidlo, hovor a appka to prehrá vysokým alebo hlbokým hlasom |

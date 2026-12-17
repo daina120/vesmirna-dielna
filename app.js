@@ -330,7 +330,49 @@ const draw = (() => {
 
   function clear() { saveUndo(); ctx.clearRect(0, 0, canvas.width, canvas.height); }
 
-  return { cropDrawing, clear };
+  /* Každá vec má vlastný papier, aby sa mimozemšťan nikdy nepomiešal s planétou. */
+  const MODES = {
+    alien: "Nakresli mimozemšťana 👽",
+    planet: "Nakresli planétu 🪐",
+    rocket: "Nakresli raketu 🚀",
+  };
+  const sheets = {};
+  let mode = "alien";
+  let editing = false;   // true = prekresľujeme mimozemšťana, ktorý už žije
+
+  function setMode(m) {
+    if (m !== mode) {
+      sheets[mode] = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      mode = m;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (sheets[m]) ctx.putImageData(sheets[m], 0, 0);
+      undoStack.length = 0;
+    }
+    $("#draw-title").textContent = MODES[mode];
+    $("#btn-bring-alive").hidden = mode !== "alien";
+    $("#btn-to-space").hidden = mode === "alien";
+    $("#btn-to-space").textContent = mode === "rocket" ? "🚀 Do vesmíru!" : "🪐 Do vesmíru!";
+    $$("#modes .tool").forEach((t) => t.classList.toggle("active", t.dataset.mode === mode));
+  }
+  $$("#modes .tool").forEach((t) => (t.onclick = () => { sfx.pop(); setMode(t.dataset.mode); }));
+
+  /** Na papier mimozemšťana dá práve žijúceho mimozemšťana, aby sa dal prekresliť. */
+  function editCreature(img) {
+    setMode("alien");
+    saveUndo();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const k = Math.min(1, (canvas.width * 0.9) / img.width, (canvas.height * 0.9) / img.height);
+    const w = img.width * k, h = img.height * k;
+    ctx.drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+    editing = true;
+  }
+
+  return {
+    cropDrawing, clear, setMode, editCreature,
+    get mode() { return mode; },
+    get editing() { return editing; },
+    newAlien() { editing = false; },
+  };
 })();
 
 /* ---------------- Aktuálny mimozemšťan ---------------- */
@@ -478,7 +520,12 @@ $("#btn-bring-alive").onclick = async () => {
   sfx.unlock();
   const cropped = draw.cropDrawing();
   if (!cropped) { toast("Najprv niečo nakresli! 🖍️"); sfx.boing(); return; }
-  await setCreature(cropped.toDataURL("image/png"));
+  if (draw.editing && creature.img) {
+    await setCreature(cropped.toDataURL("image/png"), creature.name, creature.id, creature.stickers);
+  } else {
+    await setCreature(cropped.toDataURL("image/png"));
+  }
+  draw.newAlien();
   sfx.spin();
   go("alive");
   alive.react("appear");
@@ -497,24 +544,18 @@ function shrink(c, max = 320) {
   return o;
 }
 
-let spaceDrawing = null;
-$("#btn-to-space").onclick = () => {
-  sfx.unlock();
-  spaceDrawing = draw.cropDrawing();
-  if (!spaceDrawing) { toast("Najprv niečo nakresli! 🖍️"); sfx.boing(); return; }
-  sfx.pop();
-  $("#space-kind").classList.add("show");
-};
-$("#kind-cancel").onclick = () => { sfx.pop(); $("#space-kind").classList.remove("show"); };
 $("#btn-back-alive").onclick = () => { sfx.pop(); go("alive"); };
 $("#space-done-play").onclick = () => { sfx.pop(); $("#space-done").classList.remove("show"); go("game"); };
 $("#space-done-alive").onclick = () => { sfx.pop(); $("#space-done").classList.remove("show"); go("alive"); };
 $("#space-done-draw").onclick = () => { sfx.pop(); $("#space-done").classList.remove("show"); };
-$$("#space-kind [data-kind]").forEach((b) => (b.onclick = () => {
-  const kind = b.dataset.kind;
+$("#btn-to-space").onclick = () => {
+  sfx.unlock();
+  const kind = draw.mode;
+  if (kind === "alien") return;
+  const drawing = draw.cropDrawing();
+  if (!drawing) { toast("Najprv niečo nakresli! 🖍️"); sfx.boing(); return; }
   const list = getSpace();
-  list.push({ id: Date.now().toString(36), kind, img: shrink(spaceDrawing).toDataURL("image/png") });
-  $("#space-kind").classList.remove("show");
+  list.push({ id: Date.now().toString(36), kind, img: shrink(drawing).toDataURL("image/png") });
   if (!store.set("space", list)) { toast("Vesmír je plný 😮 Vymaž niečo v galaxii."); sfx.boing(); return; }
   draw.clear();
   sfx.spin();
@@ -529,7 +570,19 @@ $$("#space-kind [data-kind]").forEach((b) => (b.onclick = () => {
   $("#space-done-play").hidden = !has;
   $("#space-done-alive").hidden = !has;
   $("#space-done").classList.add("show");
+};
+
+// domov -> "Čo nakreslíš?"
+$("#btn-draw-menu").onclick = () => { sfx.pop(); $("#draw-menu").classList.add("show"); };
+$("#draw-menu-cancel").onclick = () => { sfx.pop(); $("#draw-menu").classList.remove("show"); };
+$$("#draw-menu [data-draw]").forEach((b) => (b.onclick = () => {
+  sfx.pop();
+  $("#draw-menu").classList.remove("show");
+  draw.setMode(b.dataset.draw);
+  if (b.dataset.draw === "alien") draw.newAlien();
+  go("draw");
 }));
+$("#btn-edit-alien").onclick = () => { sfx.pop(); draw.editCreature(creature.img); go("draw"); };
 
 $("#creature-name").addEventListener("input", (e) => { creature.name = e.target.value; });
 
