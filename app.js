@@ -166,6 +166,7 @@ function go(name) {
   $("#screen-" + name).classList.add("active");
   currentScreen = name;
   if (name === "home") showFact();
+  if (name === "draw") $("#btn-back-alive").hidden = !creature.img;
   if (name === "galaxy") renderGalaxy();
   if (name === "alive") alive.start(); else { alive.stop(); stickers.hide(); }
   if (name === "game") game.enter(); else game.stop();
@@ -505,6 +506,10 @@ $("#btn-to-space").onclick = () => {
   $("#space-kind").classList.add("show");
 };
 $("#kind-cancel").onclick = () => { sfx.pop(); $("#space-kind").classList.remove("show"); };
+$("#btn-back-alive").onclick = () => { sfx.pop(); go("alive"); };
+$("#space-done-play").onclick = () => { sfx.pop(); $("#space-done").classList.remove("show"); go("game"); };
+$("#space-done-alive").onclick = () => { sfx.pop(); $("#space-done").classList.remove("show"); go("alive"); };
+$("#space-done-draw").onclick = () => { sfx.pop(); $("#space-done").classList.remove("show"); };
 $$("#space-kind [data-kind]").forEach((b) => (b.onclick = () => {
   const kind = b.dataset.kind;
   const list = getSpace();
@@ -513,7 +518,17 @@ $$("#space-kind [data-kind]").forEach((b) => (b.onclick = () => {
   if (!store.set("space", list)) { toast("Vesmír je plný 😮 Vymaž niečo v galaxii."); sfx.boing(); return; }
   draw.clear();
   sfx.spin();
-  toast(kind === "rocket" ? "Raketa štartuje! Uvidíš ju v hre 🚀" : "Planéta letí do vesmíru! Uvidíš ju v hre 🪐");
+  // ponúkni hneď ísť lietať s mimozemšťanom, ktorého už má (netreba ho kresliť znova)
+  const rocket = kind === "rocket";
+  $("#space-done-title").textContent = rocket ? "Raketa štartuje! 🚀" : "Planéta letí do vesmíru! 🪐";
+  const has = !!creature.img;
+  const who = creature.name.trim() || "tvoj mimozemšťan";
+  $("#space-done-text").textContent = has
+    ? `Uvidíš ju v hre. Poletí ${who} okolo nej?`
+    : "Uvidíš ju v hre. Teraz nakresli mimozemšťana, ktorý okolo nej poletí! 👽";
+  $("#space-done-play").hidden = !has;
+  $("#space-done-alive").hidden = !has;
+  $("#space-done").classList.add("show");
 }));
 
 $("#creature-name").addEventListener("input", (e) => { creature.name = e.target.value; });

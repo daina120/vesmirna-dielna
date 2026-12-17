@@ -31,7 +31,10 @@
   <!-- KRESLENIE -->
   <section id="screen-draw" class="screen">
     <header class="topbar">
-      <button class="icon-btn" data-go="home" title="Domov">🏠</button>
+      <div class="topbar-actions">
+        <button class="icon-btn" data-go="home" title="Domov">🏠</button>
+        <button class="icon-btn" id="btn-back-alive" title="Späť k mimozemšťanovi" hidden>👽</button>
+      </div>
       <h2>Čo nakreslíš? 👽🪐🚀</h2>
       <div class="topbar-actions">
         <button class="big-btn blue small" id="btn-to-space">🪐 Do vesmíru</button>
@@ -70,6 +73,15 @@
           <button class="big-btn orange" data-kind="rocket">🚀 Raketu</button>
         </div>
         <button class="link-btn" id="kind-cancel">Ešte kreslím ✏️</button>
+      </div>
+    </div>
+    <div class="overlay" id="space-done">
+      <div class="overlay-card">
+        <h2 id="space-done-title">Planéta letí do vesmíru! 🪐</h2>
+        <p id="space-done-text"></p>
+        <button class="big-btn orange" id="space-done-play">🚀 Poďme lietať!</button>
+        <button class="big-btn blue" id="space-done-alive">👽 Späť k mimozemšťanovi</button>
+        <button class="link-btn" id="space-done-draw">Kresliť ďalej ✏️</button>
       </div>
     </div>
   </section>
