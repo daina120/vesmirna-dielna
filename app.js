@@ -145,7 +145,12 @@ function showFact() {
   const now = new Date();
   const day = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
   $("#fact-text").textContent = FACTS[day % FACTS.length];
-  $("#total-stars").textContent = store.get("totalStars", 0);
+  const total = totalStars();
+  $("#total-stars").textContent = total;
+  const next = STICKERS.find((st) => st.cost > total);
+  $("#next-sticker").textContent = next
+    ? `🎁 Ďalšia nálepka ${next.e} pri ${next.cost} ⭐ (chýba ${next.cost - total})`
+    : "🎁 Máš všetky nálepky! 🏆";
 }
 
 /* ---------------- Navigácia medzi obrazovkami ---------------- */
@@ -157,7 +162,7 @@ function go(name) {
   currentScreen = name;
   if (name === "home") showFact();
   if (name === "galaxy") renderGalaxy();
-  if (name === "alive") alive.start(); else alive.stop();
+  if (name === "alive") alive.start(); else { alive.stop(); stickers.hide(); }
   if (name === "game") game.enter(); else game.stop();
 }
 document.addEventListener("click", (e) => {
@@ -320,9 +325,9 @@ const draw = (() => {
 })();
 
 /* ---------------- Aktuálny mimozemšťan ---------------- */
-const creature = { img: null, dataUrl: null, name: "", id: null };
+const creature = { img: null, dataUrl: null, name: "", id: null, stickers: [] };
 
-function setCreature(dataUrl, name = "", id = null) {
+function setCreature(dataUrl, name = "", id = null, stickers = []) {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
@@ -330,12 +335,135 @@ function setCreature(dataUrl, name = "", id = null) {
       creature.dataUrl = dataUrl;
       creature.name = name;
       creature.id = id;
+      creature.stickers = stickers.map((st) => ({ ...st }));
       $("#creature-name").value = name;
       resolve();
     };
     img.src = dataUrl;
   });
 }
+
+
+/* =========================================================
+   NÁLEPKY — odomykajú sa za hviezdy nazbierané v hre
+   (hviezdy sa neminú, nálepka zostane navždy odomknutá)
+   ========================================================= */
+const STICKERS = [
+  { e: "🎀", cost: 0,   at: "head" },
+  { e: "🕶️", cost: 5,   at: "eyes" },
+  { e: "🎩", cost: 15,  at: "head" },
+  { e: "🌸", cost: 25,  at: "side" },
+  { e: "👑", cost: 40,  at: "head" },
+  { e: "🦋", cost: 55,  at: "side" },
+  { e: "🧢", cost: 75,  at: "head" },
+  { e: "💖", cost: 100, at: "body" },
+  { e: "🥽", cost: 125, at: "eyes" },
+  { e: "🪐", cost: 150, at: "side" },
+  { e: "🦄", cost: 200, at: "side" },
+  { e: "🌈", cost: 250, at: "head" },
+  { e: "🍕", cost: 300, at: "side" },
+  { e: "🎉", cost: 400, at: "head" },
+];
+// kam sa nálepka prilepí (zlomok šírky/výšky od stredu kresby) a aká je veľká
+const STICKER_SPOTS = {
+  head: { x: 0, y: -0.55, w: 0.55 },
+  eyes: { x: 0, y: -0.22, w: 0.62 },
+  body: { x: 0, y: 0.18, w: 0.35 },
+  side: { x: 0.42, y: -0.05, w: 0.35 },
+};
+const STICKER_ZOOM = [1, 1.4, 0.7];   // ťuknutie na nálepku mení veľkosť dookola
+
+function totalStars() { return store.get("totalStars", 0); }
+function isUnlocked(st) { return totalStars() >= st.cost; }
+
+/** Pripíše hviezdy a vráti nálepky, ktoré sa práve odomkli. */
+function bankStars(n) {
+  const before = totalStars();
+  if (n <= 0) return [];
+  store.set("totalStars", before + n);
+  return STICKERS.filter((st) => st.cost > before && st.cost <= before + n);
+}
+
+/** Nakreslí nálepky; ctx musí mať počiatok v strede kresby veľkosti w × h. */
+function drawStickers(c, list, w, h) {
+  if (!list || !list.length) return;
+  c.save();
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  list.forEach((st) => {
+    c.font = `${Math.round(stickerPx(st, w))}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",serif`;
+    c.fillText(st.e, st.x * w, st.y * h);
+  });
+  c.restore();
+}
+function stickerPx(st, w) { return Math.max(10, st.w * w * STICKER_ZOOM[st.k || 0]); }
+
+const stickers = (() => {
+  const tray = $("#sticker-tray");
+  const list = $("#sticker-list");
+
+  function render() {
+    list.innerHTML = "";
+    STICKERS.forEach((st) => {
+      const b = document.createElement("button");
+      const open = isUnlocked(st);
+      b.className = "sticker" + (open ? "" : " locked");
+      b.innerHTML = open ? st.e : `<span class="em">${st.e}</span><span class="lock">🔒 ${st.cost}⭐</span>`;
+      b.onclick = () => {
+        if (!open) {
+          sfx.boing();
+          toast(`Ešte ti chýba ${st.cost - totalStars()} ⭐ — leť zbierať! 🚀`);
+          return;
+        }
+        add(st);
+      };
+      list.appendChild(b);
+    });
+  }
+
+  function add(st) {
+    const spot = STICKER_SPOTS[st.at];
+    // rovnaký typ na tom istom mieste? posuň ho kúsok vedľa
+    const same = creature.stickers.filter((x) => x.at === st.at).length;
+    const side = st.at === "side" && same % 2 ? -1 : 1;
+    creature.stickers.push({
+      e: st.e, at: st.at, k: 0, w: spot.w,
+      x: spot.x * side + (st.at === "side" ? 0 : same * 0.08),
+      y: spot.y + (st.at === "side" ? Math.floor(same / 2) * 0.2 : same * 0.05),
+    });
+    sfx.star();
+    alive.say(pick(["Paráda!", "Som krásny!", "Juj, to sa mi páči!", "Wow!"]));
+    if (!store.get("stickerHint", false)) {
+      store.set("stickerHint", true);
+      toast("Nálepku môžeš ťahať prstom, ťuknutím zmeníš veľkosť 👆");
+    }
+    persist();
+  }
+
+  /** Ak je mimozemšťan už v galaxii, nálepky sa mu uložia hneď. */
+  function persist() {
+    if (!creature.id) return;
+    const all = getGalaxy();
+    const item = all.find((x) => x.id === creature.id);
+    if (item) { item.stickers = creature.stickers; store.set("galaxy", all); }
+  }
+
+  $("#btn-stickers").onclick = () => {
+    sfx.pop();
+    const show = !tray.classList.contains("show");
+    tray.classList.toggle("show", show);
+    if (show) render();
+  };
+  $("#btn-stickers-clear").onclick = () => {
+    if (!creature.stickers.length) return;
+    creature.stickers = [];
+    sfx.deflate();
+    alive.say("Hops, som zase holý!");
+    persist();
+  };
+
+  return { render, persist, hide: () => tray.classList.remove("show") };
+})();
 
 $("#btn-bring-alive").onclick = async () => {
   sfx.unlock();
@@ -366,6 +494,7 @@ const alive = (() => {
   let bubbles = [];
   let lastTap = 0;
   let hintHidden = false;
+  let drag = null;        // práve ťahaná nálepka
 
   function resize() {
     const r = canvas.getBoundingClientRect();
@@ -561,6 +690,7 @@ const alive = (() => {
       e.x += e.vx; e.y += e.vy;
       drawEye(s.x, s.y, s.r, e);
     });
+    drawStickers(ctx, creature.stickers, L.w, L.h);
     ctx.restore();
 
     // čiastočky
@@ -592,14 +722,60 @@ const alive = (() => {
     raf = requestAnimationFrame(frame);
   }
 
+  /** Nájde nálepku pod prstom (bez ohľadu na drobné hojdanie animácie). */
+  function stickerAt(p) {
+    const L = layout();
+    for (let i = creature.stickers.length - 1; i >= 0; i--) {
+      const st = creature.stickers[i];
+      const half = Math.max(28, stickerPx(st, L.w) * 0.55);
+      const sx = L.cx + st.x * L.w, sy = L.cy + st.y * L.h;
+      if (Math.abs(p.x - sx) < half && Math.abs(p.y - sy) < half) return st;
+    }
+    return null;
+  }
+
   canvas.addEventListener("pointermove", (e) => {
     const r = canvas.getBoundingClientRect();
     pointer = { x: e.clientX - r.left, y: e.clientY - r.top };
+    if (!drag) return;
+    const L = layout();
+    const dx = pointer.x - drag.start.x, dy = pointer.y - drag.start.y;
+    if (Math.hypot(dx, dy) > 8) drag.moved = true;
+    drag.st.x = drag.orig.x + dx / L.w;
+    drag.st.y = drag.orig.y + dy / L.h;
   });
+  const endDrag = () => {
+    if (!drag) return;
+    const st = drag.st;
+    if (!drag.moved) {
+      st.k = ((st.k || 0) + 1) % STICKER_ZOOM.length;   // ťuknutie = iná veľkosť
+      sfx.pop();
+    } else if (Math.abs(st.x) > 0.85 || Math.abs(st.y) > 0.9) {
+      // vytiahnutá ďaleko od mimozemšťana -> odlepí sa
+      const L = layout();
+      for (let i = 0; i < 20; i++) particles.push({
+        x: L.cx + st.x * L.w, y: L.cy + st.y * L.h, vx: rand(-4, 4), vy: rand(-4, 2),
+        r: rand(3, 7), c: pick(["#ffe27a", "#ff9ee0", "#fff"]), life: 1, g: 0.1,
+      });
+      creature.stickers = creature.stickers.filter((x) => x !== st);
+      sfx.deflate();
+    } else sfx.pop();
+    drag = null;
+    stickers.persist();
+  };
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+
   canvas.addEventListener("pointerdown", (e) => {
     sfx.unlock();
     const r = canvas.getBoundingClientRect();
     pointer = { x: e.clientX - r.left, y: e.clientY - r.top };
+    const hit = stickerAt(pointer);
+    if (hit) {
+      canvas.setPointerCapture(e.pointerId);
+      drag = { st: hit, start: { ...pointer }, orig: { x: hit.x, y: hit.y }, moved: false };
+      return;
+    }
     const now = performance.now();
     if (now - lastTap < 300) return;
     lastTap = now;
@@ -699,10 +875,10 @@ $("#btn-save").onclick = () => {
   $("#creature-name").value = name;
   if (creature.id) {
     const item = list.find((x) => x.id === creature.id);
-    if (item) { item.name = name; item.img = creature.dataUrl; }
+    if (item) { item.name = name; item.img = creature.dataUrl; item.stickers = creature.stickers; }
   } else {
     creature.id = Date.now().toString(36);
-    list.push({ id: creature.id, name, img: creature.dataUrl });
+    list.push({ id: creature.id, name, img: creature.dataUrl, stickers: creature.stickers });
   }
   if (store.set("galaxy", list)) {
     toast(`${name} sa nasťahoval do galaxie! 🪐`);
@@ -724,6 +900,7 @@ function renderGalaxy() {
     const img = document.createElement("img");
     img.src = item.img;
     img.alt = item.name;
+    if (item.stickers && item.stickers.length) withStickers(item, (url) => (img.src = url));
     const name = document.createElement("div");
     name.className = "name";
     name.textContent = item.name;
@@ -739,13 +916,47 @@ function renderGalaxy() {
     };
     card.append(img, name, del);
     card.onclick = async () => {
-      await setCreature(item.img, item.name, item.id);
+      await setCreature(item.img, item.name, item.id, item.stickers || []);
       sfx.spin();
       go("alive");
       alive.react("appear");
     };
     grid.appendChild(card);
   });
+}
+
+/** Obrázok pre galaxiu: kresba aj s nálepkami (tie môžu trčať von, preto okraj). */
+function withStickers(item, done) {
+  const img = new Image();
+  img.onload = () => {
+    const w = img.width, h = img.height;
+    const c = document.createElement("canvas");
+    c.width = Math.round(w * 1.8); c.height = Math.round(h * 1.8);
+    const x = c.getContext("2d");
+    x.translate(c.width / 2, c.height / 2);
+    x.drawImage(img, -w / 2, -h / 2);
+    drawStickers(x, item.stickers, w, h);
+    done(cropCanvas(c) || c.toDataURL());
+  };
+  img.src = item.img;
+}
+
+/** Oreže priehľadný okraj z canvasu a vráti dataURL. */
+function cropCanvas(c) {
+  const x = c.getContext("2d");
+  const { data } = x.getImageData(0, 0, c.width, c.height);
+  let minX = c.width, minY = c.height, maxX = -1, maxY = -1;
+  for (let y = 0; y < c.height; y += 2)
+    for (let xx = 0; xx < c.width; xx += 2)
+      if (data[(y * c.width + xx) * 4 + 3] > 20) {
+        if (xx < minX) minX = xx; if (xx > maxX) maxX = xx;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+  if (maxX < 0) return null;
+  const o = document.createElement("canvas");
+  o.width = maxX - minX + 4; o.height = maxY - minY + 4;
+  o.getContext("2d").drawImage(c, minX - 2, minY - 2, o.width, o.height, 0, 0, o.width, o.height);
+  return o.toDataURL();
 }
 
 /* =========================================================
@@ -944,6 +1155,7 @@ const game = (() => {
         ctx.arc(ex + er * 0.4 + (inv > 0 ? rand(-2, 2) : 0), ey + clamp(player.vy * 0.2, -er * 0.4, er * 0.4), er * 0.5, 0, 7);
         ctx.fill();
       });
+      drawStickers(ctx, creature.stickers, player.w, player.h);
       ctx.restore();
     }
 
@@ -967,8 +1179,10 @@ const game = (() => {
   function endGame() {
     running = false;
     sfx.gameOver();
-    const total = store.get("totalStars", 0) + score;
-    store.set("totalStars", total);
+    const fresh = bankStars(score);
+    $("#go-unlock").textContent = fresh.length
+      ? `🎁 Nová nálepka: ${fresh.map((st) => st.e).join(" ")}`
+      : "";
     const best = store.get("best", 0);
     if (score > best) store.set("best", score);
     $("#go-title").textContent = score > best && score > 0 ? "Nový rekord! 🏆" : pick(["Bum! 💥", "Joj, asteroid! 🪨", "Skoro! 🚀"]);
@@ -1008,7 +1222,15 @@ const game = (() => {
       // nakresli statické pozadie, kým sa nezačne
       ctx.clearRect(0, 0, W, H);
     },
-    stop() { running = false; cancelAnimationFrame(raf); },
+    stop() {
+      // odchod z hry uprostred letu: nazbierané hviezdy sa nestratia
+      if (running && score > 0) {
+        const fresh = bankStars(score);
+        if (fresh.length) toast(`🎁 Nová nálepka: ${fresh.map((st) => st.e).join(" ")}`);
+      }
+      running = false;
+      cancelAnimationFrame(raf);
+    },
   };
 })();
 

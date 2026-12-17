@@ -1,6 +1,6 @@
 // Jednoduchý service worker, aby appka fungovala aj offline.
 // Pri zmene súborov zvýš číslo verzie.
-const CACHE = "dielna-v1";
+const CACHE = "dielna-v2";
 const FILES = ["./", "./index.html", "./style.css", "./app.js", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", (e) => {

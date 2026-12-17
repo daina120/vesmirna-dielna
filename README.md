@@ -41,6 +41,7 @@ potrebuje `https`. Na nasadenie stačí napr. GitHub Pages alebo Netlify (zadarm
 | 🎤 Mimozemský hlas | drž tlačidlo, hovor a appka to prehrá vysokým alebo hlbokým hlasom |
 | 🚀 Hra | letí jej vlastný mimozemšťan, zbiera ⭐, vyhýba sa 🪨, občas preletí 🐄 za +5 bodov |
 | 🪐 Moja galaxia | uložené výtvory s menami, dajú sa znova otvoriť |
+| 🎁 Nálepky | 14 nálepiek (mašľa, okuliare, korunka…) sa odomykajú za hviezdy z hry; ťahať prstom, ťuknutím zmeniť veľkosť, vytiahnuť ďaleko = odlepiť; lepia sa aj v hre a v galaxii |
 | 🛰️ Správa dňa | každý deň iná zaujímavosť o vesmíre |
 
 ## Štruktúra kódu (`app.js`)
@@ -49,12 +50,12 @@ potrebuje `https`. Na nasadenie stačí napr. GitHub Pages alebo Netlify (zadarm
 - `draw`: kresliace plátno a vystrihnutie kresby (`cropDrawing`)
 - `alive`: animácia, oči, reakcie (`REACTIONS`), častice, bubliny
 - `game`: hra (spawn predmetov, kolízie, skóre)
+- `STICKERS` + `stickers`: zoznam nálepiek (emoji, cena v ⭐, miesto) a zásuvka s nálepkami
 - `renderGalaxy`: zbierka výtvorov
 
 ## Nápady na ďalšie verzie
 
 - Nové reakcie: stačí pridať názov do `REACTIONS` a `case` v `react()` a v `frame()`
 - Kreslenie planét a rakiet, ktoré sa potom objavia v hre ako pozadie
-- Nálepky za hviezdy (klobúky, okuliare, korunky pre mimozemšťanov)
 - Viac hier (napr. „nakŕm mimozemšťana“ alebo skákanie po planétach)
 - Nech si ona sama vymyslí, čo má mimozemšťan robiť, a vy to spolu doprogramujete 💜

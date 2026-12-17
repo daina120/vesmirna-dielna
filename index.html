@@ -25,6 +25,7 @@
       <div id="fact-text"></div>
     </div>
     <div class="star-counter">⭐ <span id="total-stars">0</span> hviezd spolu</div>
+    <div class="next-sticker" id="next-sticker"></div>
   </section>
 
   <!-- KRESLENIE -->
@@ -70,8 +71,13 @@
       <canvas id="alive-canvas"></canvas>
       <div class="hint" id="alive-hint">👆 Ťukni naňho!</div>
     </div>
+    <div class="sticker-tray" id="sticker-tray">
+      <div class="sticker-list" id="sticker-list"></div>
+      <button class="tool" id="btn-stickers-clear" title="Dať dole všetky nálepky">🧹</button>
+    </div>
     <div class="alive-actions">
       <button class="big-btn purple small" id="btn-voice">🎤 Drž a hovor</button>
+      <button class="big-btn pink small" id="btn-stickers">🎁 Nálepky</button>
       <button class="big-btn orange small" id="btn-play">🚀 Poďme lietať!</button>
     </div>
   </section>
@@ -88,6 +94,7 @@
       <div class="overlay-card">
         <h2 id="go-title">Bum! 💥</h2>
         <p>Nazbierala si <b id="go-score">0</b> ⭐</p>
+        <p class="go-unlock" id="go-unlock"></p>
         <button class="big-btn green" id="btn-again">🔁 Ešte raz</button>
         <button class="big-btn blue" data-go="alive">👽 Späť k mimozemšťanovi</button>
       </div>

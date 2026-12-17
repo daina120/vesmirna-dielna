@@ -193,6 +193,34 @@ button { font-family: inherit; cursor: pointer; border: none; color: inherit; }
 #btn-voice.recording { background: #ff4d6d; animation: pulse .6s ease-in-out infinite alternate; }
 @keyframes pulse { to { transform: scale(1.08); } }
 
+/* ---------- Nálepky ---------- */
+.next-sticker { font-size: 1.05rem; opacity: .85; margin-top: -10px; }
+.sticker-tray {
+  display: none;
+  width: 100%; max-width: 900px;
+  align-items: center; gap: 8px;
+  background: var(--card); border-radius: 20px; padding: 6px 8px;
+}
+.sticker-tray.show { display: flex; }
+.sticker-list {
+  flex: 1; display: flex; gap: 6px;
+  overflow-x: auto; scrollbar-width: none;
+}
+.sticker {
+  flex-shrink: 0;
+  width: 62px; height: 62px;
+  font-size: 2.2rem; line-height: 1;
+  border-radius: 16px;
+  background: rgba(255,255,255,.18);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.sticker:active { transform: scale(.9); }
+.sticker.locked { background: rgba(0,0,0,.25); }
+.sticker.locked .em { filter: grayscale(1) brightness(.6); font-size: 1.6rem; }
+.sticker .lock { font-size: .7rem; font-weight: bold; white-space: nowrap; margin-top: 2px; }
+.go-unlock { color: #ffe27a; font-weight: bold; font-size: 1.4rem; }
+.go-unlock:empty { display: none; }
+
 /* ---------- Hra ---------- */
 #screen-game { padding: 0; }
 .game-bar { position: absolute; top: 0; left: 0; padding: 10px; z-index: 2; }
