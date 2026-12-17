@@ -20,6 +20,7 @@
       <button class="big-btn pink" id="btn-draw-menu">🎨 Kresliť</button>
       <button class="big-btn blue" data-go="galaxy">🪐 Moja galaxia</button>
       <button class="big-btn orange" data-go="trip">🔭 Výlet do vesmíru</button>
+      <button class="big-btn purple" data-go="sky">✨ Súhvezdia</button>
     </div>
     <div class="fact-card">
       <div class="fact-title">🛰️ Vesmírna správa dňa</div>
@@ -232,6 +233,35 @@
         <p id="passport-text"></p>
         <div class="stamps" id="stamps"></div>
         <button class="big-btn green" id="passport-close">Ďalej cestovať 🚀</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SÚHVEZDIA -->
+  <section id="screen-sky" class="screen">
+    <header class="topbar">
+      <button class="icon-btn" data-go="home" title="Domov">🏠</button>
+      <h2>✨ Súhvezdia</h2>
+      <span class="hud" id="const-count">0/5</span>
+    </header>
+    <div class="chips" id="const-chips"></div>
+    <div class="trip-main">
+      <div class="trip-view">
+        <canvas id="sky-canvas"></canvas>
+        <div class="sky-tools" id="sky-tools">
+          <button class="tool" id="sky-undo" title="Zrušiť poslednú čiaru">↩️</button>
+          <button class="tool" id="sky-clear" title="Začať odznova">🗑️</button>
+          <button class="big-btn green small" id="sky-done">✅ Pomenovať</button>
+        </div>
+      </div>
+      <div class="trip-info" id="const-info"></div>
+    </div>
+    <div class="overlay" id="const-name">
+      <div class="overlay-card">
+        <h2>Ako sa volá tvoje súhvezdie? ✨</h2>
+        <input id="const-name-input" maxlength="24" placeholder="napr. Veľká mačka" />
+        <button class="big-btn green" id="const-name-save">💾 Uložiť na oblohu</button>
+        <button class="link-btn" id="const-name-cancel">Ešte spájam</button>
       </div>
     </div>
   </section>

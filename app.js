@@ -108,6 +108,7 @@ const sfx = (() => {
     },
     boing: () => tone({ from: 150, to: 600, dur: 0.35, vol: 0.3 }),
     jump: () => tone({ type: "triangle", from: 300, to: 900, dur: 0.18, vol: 0.2 }),
+    note: (f) => tone({ from: f, dur: 0.18, vol: 0.15 }),
     land: () => tone({ from: 520, to: 260, dur: 0.1, vol: 0.2 }),
     chomp() {
       tone({ type: "square", from: 320, to: 120, dur: 0.08, vol: 0.12 });
@@ -289,6 +290,7 @@ function go(name) {
   if (name === "feed") feed.enter(); else feed.stop();
   if (name === "hop") hop.enter(); else hop.stop();
   if (name === "trip") trip.enter(); else trip.stop();
+  if (name === "sky") sky.enter(); else sky.stop();
 }
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-go]");
@@ -2782,6 +2784,333 @@ const quiz = (() => {
   $("#btn-quiz").onclick = open;
   $("#quiz-close").onclick = () => { sfx.pop(); $("#quiz").classList.remove("show"); };
   return { refreshBtn };
+})();
+
+
+/* =========================================================
+   9) SÚHVEZDIA — spoj bodky na skutočnej oblohe, vymysli vlastné
+   ========================================================= */
+// s = hviezdy [x, y, veľkosť, meno, farba?] v štvorci 0..1, seq = poradie ťukania (môže sa vracať)
+const CONSTS = [
+  { id: "voz", name: "Veľký voz",
+    s: [[0.30, 0.30, 1.2, "Dubhe"], [0.32, 0.54, 1.1, "Merak"], [0.52, 0.60, 1, "Phecda"], [0.52, 0.40, 0.8, "Megrez"],
+        [0.66, 0.36, 1.2, "Alioth"], [0.79, 0.31, 1.1, "Mizar"], [0.93, 0.40, 1.1, "Alkaid"]],
+    seq: [6, 5, 4, 3, 0, 1, 2, 3],
+    when: "Na severe ho uvidíš za jasnej noci celý rok.",
+    how: "Predĺž čiaru medzi hviezdami Merak a Dubhe (zadná stena vozíka) asi päťkrát a trafíš Polárku.",
+    fun: "Veľký voz je chvost a chrbát súhvezdia Veľká medvedica. Pri hviezde Mizar je malá hviezdička Alcor. Kedysi sa podľa nej skúšal zrak." },
+  { id: "maly", name: "Malý voz",
+    s: [[0.18, 0.24, 1.3, "Polárka", "#fffbe0"], [0.32, 0.30, 0.6, "Yildun"], [0.45, 0.38, 0.7, "Epsilon"], [0.55, 0.52, 0.7, "Zeta"],
+        [0.72, 0.55, 0.8, "Eta"], [0.78, 0.72, 1, "Pherkad"], [0.60, 0.72, 1.2, "Kochab", "#ffd2a0"]],
+    seq: [0, 1, 2, 3, 4, 5, 6, 3],
+    when: "Celý rok na severe. Polárka stojí stále skoro na tom istom mieste.",
+    how: "Najprv nájdi Veľký voz a podľa neho Polárku. Je na konci rúčky Malého vozu.",
+    fun: "Polárka ukazuje, kde je sever. Podľa nej sa kedysi orientovali námorníci aj cestovatelia." },
+  { id: "kasiopeja", name: "Kasiopeja",
+    s: [[0.10, 0.40, 1, "Caph"], [0.30, 0.62, 1.1, "Schedar", "#ffd2a0"], [0.48, 0.42, 1.1, "Gamma"], [0.67, 0.62, 0.9, "Ruchbah"], [0.88, 0.40, 0.9, "Segin"]],
+    seq: [0, 1, 2, 3, 4],
+    when: "Celý rok na severe, najkrajšie na jeseň a v zime.",
+    how: "Hľadaj veľké písmeno W alebo M. Je na opačnej strane Polárky ako Veľký voz.",
+    fun: "Podľa starej gréckej povesti je to kráľovná Kasiopeja, ktorá sedí na tróne." },
+  { id: "orion", name: "Orión",
+    s: [[0.30, 0.24, 1.4, "Betelgeuse", "#ffb27a"], [0.68, 0.27, 1.1, "Bellatrix"], [0.50, 0.10, 0.7, "Meissa"],
+        [0.42, 0.53, 1, "Alnitak"], [0.50, 0.51, 1, "Alnilam"], [0.58, 0.49, 1, "Mintaka"],
+        [0.35, 0.84, 1, "Saiph"], [0.71, 0.81, 1.4, "Rigel", "#b4ccff"]],
+    seq: [2, 0, 3, 6, 3, 4, 5, 7, 5, 1, 2],
+    when: "V zime večer nízko na juhu. Je to jedno z najkrajších súhvezdí.",
+    how: "Hľadaj tri jasné hviezdy tesne vedľa seba v rovnej rade. To je Oriónov opasok.",
+    fun: "Orión je lovec. Betelgeuse na jeho pleci je červená a Rigel pri nohe modrá. Ten rozdiel farieb uvidíš aj bez ďalekohľadu!" },
+  { id: "labut", name: "Labuť",
+    s: [[0.50, 0.10, 1.3, "Deneb"], [0.50, 0.42, 1.1, "Sadr"], [0.50, 0.88, 0.9, "Albireo", "#ffe09a"], [0.20, 0.52, 1, "Gienah"], [0.80, 0.34, 0.9, "Delta"]],
+    seq: [0, 1, 2, 1, 3, 1, 4],
+    when: "V lete a na jeseň večer vysoko nad hlavou.",
+    how: "Hľadaj veľký kríž. Deneb na jeho vrchu je veľmi jasná hviezda.",
+    fun: "Labuť letí pozdĺž Mliečnej dráhy. Albireo v ďalekohľade nie je jedna hviezda, ale dve: žltá a modrá." },
+];
+
+const sky = (() => {
+  const canvas = $("#sky-canvas");
+  const ctx = canvas.getContext("2d");
+  let W = 0, H = 0, raf = null, t = 0, lastT = 0;
+  let bg = [], mode = null, progress = 0, wrongT = 0, celebrate = 0;
+  let own = null;   // { stars:[{u,v,r}], lines:[[i,j]], sel }
+  const done = () => store.get("constDone", []);
+  const mine = () => store.get("myConst", []);
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bg = Array.from({ length: 160 }, () => ({ x: rand(0, W), y: rand(0, H), r: rand(0.3, 1.1), p: rand(0, 6) }));
+  }
+
+  // --- pozícia hviezd súhvezdia na plátne
+  function box() {
+    const top = 52;   // miesto na nadpis
+    const s = Math.min(W * 0.9, (H - top) * 0.88);
+    return { x: (W - s) / 2, y: top + (H - top - s) / 2, s };
+  }
+  function starPos(c, i) {
+    const b = box(), st = c.s[i];
+    return { x: b.x + st[0] * b.s, y: b.y + st[1] * b.s, r: 3 + st[2] * 3.5, name: st[3], color: st[4] || "#ffffff" };
+  }
+  const ownPos = (st) => ({ x: st.u * W, y: st.v * H, r: st.r });
+
+  // --- čipy hore
+  function renderChips() {
+    const box = $("#const-chips");
+    box.innerHTML = "";
+    const d = done();
+    const add = (label, cls, active, onclick) => {
+      const b = document.createElement("button");
+      b.className = "chip" + (cls ? " " + cls : "") + (active ? " active" : "");
+      b.textContent = label;
+      b.onclick = () => { sfx.pop(); onclick(); };
+      box.appendChild(b);
+    };
+    CONSTS.forEach((c) => add((d.includes(c.id) ? "✅ " : "⭐ ") + c.name, "", mode && mode.c === c, () => openConst(c)));
+    add("➕ Vymysli vlastné", "own", mode && mode.type === "new", openNew);
+    mine().forEach((m, i) => add("💖 " + m.name, "own", mode && mode.type === "saved" && mode.i === i, () => openSaved(i)));
+    $("#const-count").textContent = `✅ ${d.filter((id) => CONSTS.some((c) => c.id === id)).length}/${CONSTS.length}`;
+  }
+
+  function info(html) { $("#const-info").innerHTML = html; }
+
+  function openConst(c) {
+    mode = { type: "con", c };
+    progress = 0; celebrate = 0;
+    $("#sky-tools").classList.remove("show");
+    info(`<h3>${c.name}</h3>
+      <p>👆 Ťukaj na hviezdu, ktorá <b>bliká</b>, a spoj celé súhvezdie.</p>
+      <p>🕗 <b>Kedy ho hľadať:</b> ${c.when}</p>`);
+    renderChips();
+  }
+
+  function completeConst(c) {
+    celebrate = 2;
+    sfx.spin(); sfx.star();
+    const d = done();
+    let msg = "Hurá, súhvezdie je spojené! ✨";
+    if (!d.includes(c.id)) {
+      d.push(c.id);
+      store.set("constDone", d);
+      let gain = 2;
+      if (CONSTS.every((x) => d.includes(x.id))) gain += 5;
+      const fresh = bankStars(gain);
+      msg = `Súhvezdie ${c.name} je spojené! +${gain} ⭐` + (fresh.length ? ` 🎁 ${fresh.map((x) => x.e).join(" ")}` : "");
+    }
+    toast(msg);
+    info(`<h3>✨ ${c.name}</h3>
+      <p>🕗 <b>Kedy ho hľadať:</b> ${c.when}</p>
+      <p>🔭 <b>Ako ho nájdeš:</b> ${c.how}</p>
+      <p>💡 ${c.fun}</p>
+      <p class="star-names">⭐ Hviezdy: ${c.s.map((x) => x[3]).join(", ")}</p>
+      <p>🌙 Skús ho dnes večer nájsť na naozajstnej oblohe!</p>
+      <button class="big-btn blue small" id="const-again">🔁 Spojiť znova</button>`);
+    $("#const-again").onclick = () => { sfx.pop(); openConst(c); };
+    renderChips();
+  }
+
+  function openNew() {
+    mode = { type: "new" };
+    own = {
+      stars: Array.from({ length: 34 }, () => ({ u: rand(0.06, 0.94), v: rand(0.16, 0.92), r: rand(2.5, 6) })),
+      lines: [], sel: null,
+    };
+    $("#sky-tools").classList.add("show");
+    info(`<h3>➕ Moje súhvezdie</h3>
+      <p>Ťukni na hviezdu a potom na ďalšiu, spojí ich čiara. Ďalším ťuknutím pokračuješ od poslednej hviezdy.</p>
+      <p>Chceš začať inde? Ťukni dvakrát na tú istú hviezdu.</p>
+      <p>Môže to byť zvieratko, rozprávková postava, auto, čokoľvek! Keď budeš hotová, daj ✅ Pomenovať.</p>
+      <p>💡 Aj skutočné súhvezdia si vymysleli ľudia pred tisíckami rokov. Videli v hviezdach zvieratá a hrdinov z rozprávok.</p>`);
+    renderChips();
+  }
+
+  function openSaved(i) {
+    const m = mine()[i];
+    if (!m) return;
+    mode = { type: "saved", i, m };
+    $("#sky-tools").classList.remove("show");
+    info(`<h3>💖 ${m.name}</h3>
+      <p>Toto súhvezdie si vymyslela ty! Má ${m.stars.length} ${m.stars.length < 5 ? "hviezdy" : "hviezd"} a ${m.lines.length} ${m.lines.length === 1 ? "čiaru" : m.lines.length < 5 ? "čiary" : "čiar"}.</p>
+      <button class="big-btn pink small" id="const-del">🗑️ Zmazať</button>`);
+    $("#const-del").onclick = () => {
+      if (!confirm(`Naozaj zmazať súhvezdie ${m.name}?`)) return;
+      const list = mine(); list.splice(i, 1); store.set("myConst", list);
+      openConst(CONSTS[0]);
+    };
+    renderChips();
+  }
+
+  // --- ťuknutie
+  function nearest(list, p) {
+    let best = -1, bd = 34;
+    list.forEach((s, i) => { const d = Math.hypot(s.x - p.x, s.y - p.y); if (d < bd) { bd = d; best = i; } });
+    return best;
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    sfx.unlock();
+    if (canvas.clientWidth !== W || canvas.clientHeight !== H) resize();
+    const r = canvas.getBoundingClientRect();
+    const p = { x: e.clientX - r.left, y: e.clientY - r.top };
+    if (!mode) return;
+    if (mode.type === "con") {
+      const c = mode.c;
+      if (progress >= c.seq.length) return;
+      const i = nearest(c.s.map((_, k) => starPos(c, k)), p);
+      if (i < 0) return;
+      if (i === c.seq[progress]) {
+        progress++;
+        tone(500 + progress * 60);
+        if (progress === c.seq.length) completeConst(c);
+      } else { wrongT = 0.5; sfx.boing(); }
+    } else if (mode.type === "new") {
+      const pts = own.stars.map(ownPos);
+      const i = nearest(pts, p);
+      if (i < 0) return;
+      if (own.sel === null) { own.sel = i; tone(600); return; }
+      if (own.sel === i) { own.sel = null; sfx.pop(); return; }   // dvojťuk = pustiť
+      const exists = own.lines.some(([a, b]) => (a === own.sel && b === i) || (a === i && b === own.sel));
+      if (!exists) own.lines.push([own.sel, i]);
+      own.sel = i;
+      tone(500 + Math.min(own.lines.length, 15) * 40);
+    }
+  });
+
+  // jemný tón pri spájaní (vyššie a vyššie)
+  function tone(f) { sfx.note(f); }
+
+  $("#sky-undo").onclick = () => {
+    if (!own || !own.lines.length) return;
+    const last = own.lines.pop();
+    own.sel = own.lines.length ? last[0] : null;
+    sfx.pop();
+  };
+  $("#sky-clear").onclick = () => { if (own) { own.lines = []; own.sel = null; sfx.deflate(); } };
+  $("#sky-done").onclick = () => {
+    if (!own || own.lines.length < 2) { toast("Spoj aspoň 3 hviezdy čiarami ✨"); sfx.boing(); return; }
+    sfx.pop();
+    $("#const-name-input").value = "";
+    $("#const-name").classList.add("show");
+    setTimeout(() => $("#const-name-input").focus(), 50);
+  };
+  $("#const-name-cancel").onclick = () => { sfx.pop(); $("#const-name").classList.remove("show"); };
+  $("#const-name-save").onclick = () => {
+    const name = $("#const-name-input").value.trim() || pick(["Hviezdna mačka", "Veľký drak", "Malý jednorožec", "Vesmírna loď"]);
+    // ulož len hviezdy, ktoré sú spojené
+    const used = [...new Set(own.lines.flat())];
+    const stars = used.map((i) => own.stars[i]);
+    const lines = own.lines.map(([a, b]) => [used.indexOf(a), used.indexOf(b)]);
+    const list = mine();
+    const first = !list.length;
+    list.push({ name, stars, lines, bg: own.stars.filter((_, i) => !used.includes(i)) });
+    if (!store.set("myConst", list)) { toast("Obloha je plná 😮 Zmaž nejaké súhvezdie."); return; }
+    $("#const-name").classList.remove("show");
+    sfx.spin(); sfx.star();
+    if (first) {
+      const fresh = bankStars(3);
+      toast(`Súhvezdie ${name} svieti na oblohe! +3 ⭐` + (fresh.length ? ` 🎁 ${fresh.map((x) => x.e).join(" ")}` : ""));
+    } else toast(`Súhvezdie ${name} svieti na oblohe! ✨`);
+    openSaved(list.length - 1);
+  };
+
+  // --- kreslenie
+  function drawStar(x, y, r, color, glow = 1) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r * 4);
+    g.addColorStop(0, color); g.addColorStop(0.25, color); g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.globalAlpha = glow;
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 4, 0, 7); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, y, r * 0.6, 0, 7); ctx.fill();
+  }
+
+  function line(a, b, glow) {
+    ctx.strokeStyle = glow ? `rgba(255,226,122,${0.7 + Math.sin(t * 6) * 0.3})` : "rgba(160,200,255,.85)";
+    ctx.lineWidth = glow ? 4 : 3;
+    ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+
+  function render(dt) {
+    t += dt;
+    if (wrongT > 0) wrongT -= dt;
+    if (celebrate > 0) celebrate -= dt;
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#05031a"); g.addColorStop(1, "#1a1046");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // Mliečna dráha
+    ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(-0.5);
+    const mw = ctx.createLinearGradient(0, -H * 0.25, 0, H * 0.25);
+    mw.addColorStop(0, "rgba(150,140,255,0)"); mw.addColorStop(0.5, "rgba(170,160,255,.10)"); mw.addColorStop(1, "rgba(150,140,255,0)");
+    ctx.fillStyle = mw; ctx.fillRect(-W, -H * 0.25, W * 2, H * 0.5);
+    ctx.restore();
+    bg.forEach((s) => { ctx.globalAlpha = 0.35 + Math.sin(t * 1.5 + s.p) * 0.25; ctx.fillStyle = "#fff"; ctx.fillRect(s.x, s.y, s.r * 2, s.r * 2); });
+    ctx.globalAlpha = 1;
+    if (!mode) return;
+
+    if (mode.type === "con") {
+      const c = mode.c, pos = c.s.map((_, i) => starPos(c, i));
+      const finished = progress >= c.seq.length;
+      for (let k = 1; k < progress; k++) line(pos[c.seq[k - 1]], pos[c.seq[k]], finished && celebrate > 0);
+      pos.forEach((p) => drawStar(p.x, p.y, p.r, p.color));
+      if (!finished) {
+        const n = pos[c.seq[progress]];
+        const pulse = 16 + Math.sin(t * 6) * 5;
+        ctx.strokeStyle = wrongT > 0 ? "#ff7b9c" : "#ffe27a"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(n.x, n.y, pulse, 0, 7); ctx.stroke();
+        if (progress === 0) {
+          ctx.font = "bold 18px system-ui"; ctx.textAlign = "center"; ctx.fillStyle = "#ffe27a";
+          ctx.fillText("začni tu 👇", n.x, n.y - 30);
+        }
+      } else {
+        ctx.font = "bold 14px system-ui"; ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,255,255,.8)";
+        pos.forEach((p) => ctx.fillText(p.name, p.x, p.y + p.r + 18));
+        ctx.font = "bold 30px 'Comic Sans MS', 'Comic Neue', system-ui"; ctx.fillStyle = "#ffe27a";
+        ctx.fillText(c.name, W / 2, 40);
+      }
+    } else if (mode.type === "new") {
+      const pts = own.stars.map(ownPos);
+      own.lines.forEach(([a, b]) => line(pts[a], pts[b]));
+      pts.forEach((p) => drawStar(p.x, p.y, p.r * 0.7, "#e8f0ff"));
+      if (own.sel !== null) {
+        const s = pts[own.sel];
+        ctx.strokeStyle = "#ff9ee0"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(s.x, s.y, 14 + Math.sin(t * 6) * 4, 0, 7); ctx.stroke();
+      }
+    } else if (mode.type === "saved") {
+      const m = mode.m;
+      (m.bg || []).forEach((s) => { const p = ownPos(s); drawStar(p.x, p.y, p.r * 0.5, "#e8f0ff", 0.5); });
+      const pts = m.stars.map(ownPos);
+      m.lines.forEach(([a, b]) => line(pts[a], pts[b], true));
+      pts.forEach((p) => drawStar(p.x, p.y, p.r * 0.8, "#ffe9b0"));
+      ctx.font = "bold 30px 'Comic Sans MS', 'Comic Neue', system-ui"; ctx.textAlign = "center"; ctx.fillStyle = "#ff9ee0";
+      ctx.fillText(m.name, W / 2, 40);
+    }
+  }
+
+  function loop(ts) {
+    const dt = Math.min(1 / 30, (ts - (lastT || ts)) / 1000) || 1 / 60;
+    lastT = ts;
+    // plátno mení veľkosť podľa dĺžky textu vedľa neho, nech hviezdy sedia s ťuknutím
+    if (canvas.clientWidth !== W || canvas.clientHeight !== H) resize();
+    render(dt);
+    raf = requestAnimationFrame(loop);
+  }
+  window.addEventListener("resize", () => { if (raf) resize(); });
+
+  return {
+    enter() {
+      resize();
+      if (!mode) openConst(CONSTS.find((c) => !done().includes(c.id)) || CONSTS[0]);
+      else renderChips();
+      lastT = 0;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(loop);
+    },
+    stop() { cancelAnimationFrame(raf); raf = null; $("#const-name").classList.remove("show"); },
+  };
 })();
 
 /* ---------------- Štart ---------------- */
