@@ -321,7 +321,9 @@ const draw = (() => {
     return out;
   }
 
-  return { cropDrawing };
+  function clear() { saveUndo(); ctx.clearRect(0, 0, canvas.width, canvas.height); }
+
+  return { cropDrawing, clear };
 })();
 
 /* ---------------- Aktuálny mimozemšťan ---------------- */
@@ -474,6 +476,39 @@ $("#btn-bring-alive").onclick = async () => {
   go("alive");
   alive.react("appear");
 };
+
+/* ---------------- Vlastné planéty a rakety (lietajú v pozadí hry) ---------------- */
+function getSpace() { return store.get("space", []); }
+
+/** Zmenší kresbu, aby sa do pamäte prehliadača zmestilo veľa planét. */
+function shrink(c, max = 320) {
+  const k = Math.min(1, max / Math.max(c.width, c.height));
+  if (k === 1) return c;
+  const o = document.createElement("canvas");
+  o.width = Math.round(c.width * k); o.height = Math.round(c.height * k);
+  o.getContext("2d").drawImage(c, 0, 0, o.width, o.height);
+  return o;
+}
+
+let spaceDrawing = null;
+$("#btn-to-space").onclick = () => {
+  sfx.unlock();
+  spaceDrawing = draw.cropDrawing();
+  if (!spaceDrawing) { toast("Najprv niečo nakresli! 🖍️"); sfx.boing(); return; }
+  sfx.pop();
+  $("#space-kind").classList.add("show");
+};
+$("#kind-cancel").onclick = () => { sfx.pop(); $("#space-kind").classList.remove("show"); };
+$$("#space-kind [data-kind]").forEach((b) => (b.onclick = () => {
+  const kind = b.dataset.kind;
+  const list = getSpace();
+  list.push({ id: Date.now().toString(36), kind, img: shrink(spaceDrawing).toDataURL("image/png") });
+  $("#space-kind").classList.remove("show");
+  if (!store.set("space", list)) { toast("Vesmír je plný 😮 Vymaž niečo v galaxii."); sfx.boing(); return; }
+  draw.clear();
+  sfx.spin();
+  toast(kind === "rocket" ? "Raketa štartuje! Uvidíš ju v hre 🚀" : "Planéta letí do vesmíru! Uvidíš ju v hre 🪐");
+}));
 
 $("#creature-name").addEventListener("input", (e) => { creature.name = e.target.value; });
 
@@ -893,7 +928,8 @@ function renderGalaxy() {
   const grid = $("#galaxy-grid");
   const list = getGalaxy();
   grid.innerHTML = "";
-  $("#galaxy-empty").style.display = list.length ? "none" : "block";
+  const space = getSpace();
+  $("#galaxy-empty").style.display = list.length || space.length ? "none" : "block";
   list.slice().reverse().forEach((item) => {
     const card = document.createElement("div");
     card.className = "planet-card";
@@ -921,6 +957,37 @@ function renderGalaxy() {
       go("alive");
       alive.react("appear");
     };
+    grid.appendChild(card);
+  });
+
+  if (!space.length) return;
+  const h = document.createElement("h3");
+  h.className = "galaxy-sub";
+  h.textContent = "🪐 Moje planéty a rakety";
+  grid.appendChild(h);
+  space.slice().reverse().forEach((item) => {
+    const card = document.createElement("div");
+    card.className = "planet-card thing-card";
+    const img = document.createElement("img");
+    img.src = item.img;
+    const label = document.createElement("div");
+    label.className = "name";
+    label.textContent = item.kind === "rocket" ? "🚀 raketa" : "🪐 planéta";
+    const del = document.createElement("button");
+    del.className = "del";
+    del.textContent = "✖";
+    del.title = "Vymazať";
+    del.onclick = () => {
+      if (!confirm("Naozaj vymazať z vesmíru?")) return;
+      store.set("space", getSpace().filter((x) => x.id !== item.id));
+      renderGalaxy();
+    };
+    card.onclick = (e) => {
+      if (e.target === del) return;
+      sfx.boing();
+      img.animate([{ transform: "rotate(0)" }, { transform: "rotate(360deg)" }], 600);
+    };
+    card.append(img, label, del);
     grid.appendChild(card);
   });
 }
@@ -969,6 +1036,15 @@ const game = (() => {
   let raf = null;
   let running = false;
   let player, items, bgStars, planets, popups, score, lives, speed, spawnT, cowT, inv, targetY, keys;
+  let myPlanets = [], myRockets = [], rockets = [], rocketT = 0;
+  const thingImgs = new Map();   // načítané obrázky jej planét a rakiet
+
+  function myThings(kind) {
+    return getSpace().filter((t) => t.kind === kind).map((t) => {
+      if (!thingImgs.has(t.id)) { const i = new Image(); i.src = t.img; thingImgs.set(t.id, i); }
+      return thingImgs.get(t.id);
+    });
+  }
 
   function resize() {
     const dpr = window.devicePixelRatio || 1;
@@ -988,12 +1064,32 @@ const game = (() => {
     score = 0; lives = 3; speed = 4; spawnT = 0; cowT = rand(8, 14); inv = 0;
     keys = {};
     bgStars = Array.from({ length: 120 }, () => ({ x: rand(0, W), y: rand(0, H), z: rand(0.2, 1) }));
-    planets = Array.from({ length: 3 }, (_, i) => newPlanet(W * (0.3 + i * 0.4)));
+    myPlanets = myThings("planet");
+    myRockets = myThings("rocket");
+    rockets = []; rocketT = rand(3, 6);
+    // jej vlastná planéta je vidieť hneď od začiatku
+    planets = Array.from({ length: 3 }, (_, i) => newPlanet(W * (0.3 + i * 0.4), i === 1));
     updateHud();
   }
 
-  function newPlanet(x = W + 200) {
-    return { x, y: rand(H * 0.1, H * 0.9), r: rand(30, 90), hue: rand(0, 360), ring: Math.random() < 0.4 };
+  function newPlanet(x = W + 200, mine = false) {
+    const p = { x, y: rand(H * 0.1, H * 0.9), r: rand(30, 90), hue: rand(0, 360), ring: Math.random() < 0.4 };
+    if (myPlanets.length && (mine || Math.random() < 0.6)) {
+      p.img = pick(myPlanets);
+      p.r = clamp(Math.min(W, H) * rand(0.12, 0.2), 50, 130);
+      p.rot = 0; p.vr = rand(-0.004, 0.004);
+    }
+    return p;
+  }
+
+  /** Nakreslí obrázok tak, aby sa zmestil do štvorca 2r × 2r. */
+  function drawFit(img, x, y, r, rot = 0) {
+    if (!img.complete || !img.naturalWidth) return;
+    const k = (2 * r) / Math.max(img.naturalWidth, img.naturalHeight);
+    const w = img.naturalWidth * k, h = img.naturalHeight * k;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+    ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    ctx.restore();
   }
 
   function updateHud() {
@@ -1072,6 +1168,13 @@ const game = (() => {
     planets.forEach((p, i) => {
       p.x -= speed * 0.15;
       if (p.x < -p.r * 2) planets[i] = newPlanet();
+      if (p.img) {   // jej nakreslená planéta
+        p.rot += p.vr;
+        ctx.globalAlpha = 0.9;
+        drawFit(p.img, p.x, p.y, p.r, p.rot);
+        ctx.globalAlpha = 1;
+        return;
+      }
       const g = ctx.createRadialGradient(p.x - p.r * 0.4, p.y - p.r * 0.4, p.r * 0.1, p.x, p.y, p.r);
       g.addColorStop(0, `hsl(${p.hue},80%,75%)`);
       g.addColorStop(1, `hsl(${p.hue},60%,35%)`);
@@ -1085,6 +1188,31 @@ const game = (() => {
       }
       ctx.globalAlpha = 1;
     });
+
+    // --- jej rakety preletia okolo (len na ozdobu, nedá sa do nich naraziť)
+    if (myRockets.length) {
+      rocketT -= 1 / 60;
+      if (rocketT <= 0) {
+        const r = clamp(Math.min(W, H) * 0.1, 40, 80);
+        rockets.push({ img: pick(myRockets), x: -r * 2, y: rand(H * 0.15, H * 0.85), r, t: 0, v: rand(2.5, 4) });
+        rocketT = rand(7, 13);
+        popup("Fíííí! 🚀", W * 0.15, rockets[rockets.length - 1].y - r, "#4fc3ff");
+      }
+      rockets = rockets.filter((rk) => {
+        rk.t += 1 / 60;
+        rk.x += rk.v + speed * 0.3;
+        const y = rk.y + Math.sin(rk.t * 3) * 8;
+        // plamienok vzadu
+        ctx.fillStyle = `hsl(${20 + Math.sin(rk.t * 20) * 20},100%,60%)`;
+        ctx.beginPath();
+        ctx.moveTo(rk.x - rk.r * 0.8, y - 8);
+        ctx.lineTo(rk.x - rk.r * 0.8 - rand(15, 35), y);
+        ctx.lineTo(rk.x - rk.r * 0.8, y + 8);
+        ctx.fill();
+        drawFit(rk.img, rk.x, y, rk.r);
+        return rk.x < W + rk.r * 2;
+      });
+    }
 
     // --- predmety
     const px = player.x, py = player.y, pr = Math.min(player.w, player.h) * 0.4;

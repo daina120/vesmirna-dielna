@@ -32,8 +32,11 @@
   <section id="screen-draw" class="screen">
     <header class="topbar">
       <button class="icon-btn" data-go="home" title="Domov">🏠</button>
-      <h2>Nakresli mimozemšťana</h2>
-      <button class="big-btn green small" id="btn-bring-alive">✨ Oživ ho!</button>
+      <h2>Čo nakreslíš? 👽🪐🚀</h2>
+      <div class="topbar-actions">
+        <button class="big-btn blue small" id="btn-to-space">🪐 Do vesmíru</button>
+        <button class="big-btn green small" id="btn-bring-alive">✨ Oživ ho!</button>
+      </div>
     </header>
     <div class="draw-layout">
       <div class="tools">
@@ -57,6 +60,17 @@
         <canvas id="draw-canvas" width="800" height="600"></canvas>
       </div>
       <div class="palette" id="palette"></div>
+    </div>
+    <div class="overlay" id="space-kind">
+      <div class="overlay-card">
+        <h2>Čo si nakreslila? ✨</h2>
+        <p>Pošleme to do vesmíru a uvidíš to v hre!</p>
+        <div class="kind-buttons">
+          <button class="big-btn blue" data-kind="planet">🪐 Planétu</button>
+          <button class="big-btn orange" data-kind="rocket">🚀 Raketu</button>
+        </div>
+        <button class="link-btn" id="kind-cancel">Ešte kreslím ✏️</button>
+      </div>
     </div>
   </section>
 
@@ -116,7 +130,7 @@
       <span></span>
     </header>
     <div id="galaxy-grid"></div>
-    <p class="empty" id="galaxy-empty">Zatiaľ tu nikto nebýva. Nakresli prvého mimozemšťana! 👽</p>
+    <p class="empty" id="galaxy-empty">Zatiaľ tu nikto nebýva. Nakresli prvého mimozemšťana alebo planétu! 👽🪐</p>
   </section>
 
   <div id="toast"></div>

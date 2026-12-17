@@ -166,6 +166,12 @@ button { font-family: inherit; cursor: pointer; border: none; color: inherit; }
   gap: 8px;
 }
 
+.topbar-actions { display: flex; gap: 8px; }
+#screen-draw { position: fixed; }
+.kind-buttons { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+.link-btn { background: none; font-size: 1.1rem; text-decoration: underline; opacity: .85; padding: 6px; }
+@media (max-width: 760px) { #screen-draw .topbar h2 { display: none; } }
+
 /* ---------- Oživený ---------- */
 #creature-name {
   flex: 1;
@@ -276,6 +282,10 @@ button { font-family: inherit; cursor: pointer; border: none; color: inherit; }
   width: 32px; height: 32px; font-size: 1rem;
 }
 .empty { font-size: 1.3rem; opacity: .8; text-align: center; }
+
+.galaxy-sub { grid-column: 1 / -1; margin: 14px 0 0; font-size: 1.4rem; }
+.thing-card { cursor: default; background: radial-gradient(circle at 30% 30%, rgba(79,195,255,.25), rgba(255,255,255,.05)); }
+.thing-card .name { font-size: 1rem; opacity: .85; }
 
 /* ---------- Toast ---------- */
 #toast {
